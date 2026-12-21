@@ -5,6 +5,13 @@ All notable changes to this Chrony NTP role will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.4](https://github.com/grzegorzfranus/ansible-role-chrony/compare/v3.0.3...v3.0.4) (2026-12-21)
+
+
+### Dependencies
+
+* **deps:** bump raven-actions/actionlint from 2.2.0 to 2.3.0 in the minor-and-patch group ([#77](https://github.com/grzegorzfranus/ansible-role-chrony/issues/77)) ([89a543f](https://github.com/grzegorzfranus/ansible-role-chrony/commit/89a543f7a9fc640139f90ca658bb3caf22725ab4))
+
 ## [3.0.3](https://github.com/grzegorzfranus/ansible-role-chrony/compare/v3.0.2...v3.0.3) (2026-10-19)
 
 
