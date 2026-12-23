@@ -5,6 +5,13 @@ All notable changes to this Chrony NTP role will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.5](https://github.com/grzegorzfranus/ansible-role-chrony/compare/v3.0.4...v3.0.5) (2026-12-23)
+
+
+### Bug Fixes
+
+* **role:** repair broken hosts and validate the configuration before restart ([#79](https://github.com/grzegorzfranus/ansible-role-chrony/issues/79)) ([#80](https://github.com/grzegorzfranus/ansible-role-chrony/issues/80)) ([90c8604](https://github.com/grzegorzfranus/ansible-role-chrony/commit/90c8604e072887b21f7e76370f88551ec908f2b1))
+
 ## [3.0.4](https://github.com/grzegorzfranus/ansible-role-chrony/compare/v3.0.3...v3.0.4) (2026-12-21)
 
 
