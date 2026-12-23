@@ -1,0 +1,25 @@
+---
+- name: molecule | Converge Recovery Scenario
+  hosts: all
+
+  tasks:
+    - name: Converge | Execute chrony role on a clean host
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../.."
+
+    - name: Converge | Apply pending restarts
+      ansible.builtin.meta: flush_handlers
+
+    - name: Converge | Break the deployed configuration
+      ansible.builtin.lineinfile:
+        path: "{{ __chrony_config_path }}"
+        line: "bogusdirective 1"
+
+    - name: Converge | Stop chronyd so that it has to start with the broken configuration
+      ansible.builtin.systemd:
+        name: "{{ __chrony_service_name }}"
+        state: stopped
+
+    - name: Converge | Execute chrony role on the broken host
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../.."

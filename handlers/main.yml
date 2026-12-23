@@ -12,4 +12,6 @@
     state: restarted
     daemon_reload: true
   listen: "restart chrony"
-  when: chrony_service_enabled | bool
+  when:
+    - chrony_service_enabled | bool
+    - not ansible_check_mode or __chrony_binary_check.stat.exists

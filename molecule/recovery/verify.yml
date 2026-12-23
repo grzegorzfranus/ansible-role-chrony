@@ -1,0 +1,68 @@
+---
+- name: molecule | Verify Recovery Scenario
+  hosts: all
+  gather_facts: true
+
+  tasks:
+    - name: Verify | Load role defaults
+      ansible.builtin.include_vars:
+        file: "../../defaults/main.yml"
+        name: __verify_defaults
+
+    - name: Verify | Load OS specific variables
+      ansible.builtin.include_vars:
+        file: "../../vars/{{ ansible_facts['os_family'] | lower }}.yml"
+
+    - name: Verify | Validate the repaired configuration
+      ansible.builtin.command:
+        cmd: "chronyd -p -f {{ __chrony_config_path }}"
+      register: __verify_config
+      changed_when: false
+
+    - name: Verify | Query chrony service active state
+      ansible.builtin.command:
+        cmd: "systemctl is-active {{ __chrony_service_name }}"
+      register: __verify_active
+      changed_when: false
+
+    - name: Verify | Assert that the role repaired the host
+      ansible.builtin.assert:
+        that:
+          - __verify_active.stdout == 'active'
+          - "'bogusdirective' not in __verify_config.stdout"
+
+    - name: Verify | Read state before the refused runs
+      ansible.builtin.include_tasks: state.yml
+
+    - name: Verify | Keep the state for comparison
+      ansible.builtin.set_fact:
+        __verify_state_before: "{{ __verify_state }}"
+
+    - name: Verify | Refuse invalid input
+      ansible.builtin.include_tasks: refuse.yml
+      loop:
+        # Passes the assertions of the role, so only 'chronyd -p' can catch it
+        - name: "a source option unknown to chronyd"
+          message: "The previous configuration file was restored."
+          vars:
+            servers: ["192.0.2.1 bogusoption"]
+        - name: "required authentication without an authenticated source"
+          message: "'require' needs at least one source"
+          vars:
+            auth: {enable: true, selectmode: "require"}
+        - name: "required authentication together with initstepslew"
+          message: "'require' needs at least one source"
+          vars:
+            auth: {enable: true, selectmode: "require"}
+            servers: ["192.0.2.1 iburst nts"]
+        - name: "rtcfile together with rtcsync"
+          message: "rtcfile and rtcsync are both enabled"
+          vars:
+            rtc: {rtcfile_enable: true}
+        - name: "local stratum 16"
+          message: "Must be an integer between 1 and 15"
+          vars:
+            stratum: 16
+      loop_control:
+        loop_var: refuse_case
+        label: "{{ refuse_case.name }}"

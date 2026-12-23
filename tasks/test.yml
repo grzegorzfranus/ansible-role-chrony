@@ -3,6 +3,7 @@
 # Ansible Role: Chrony - Tasks: Test
 # =============================================================================
 # Verify time synchronization using chronyc utility.
+# Read-only on purpose: never step the clock of a running host from a verification.
 # =============================================================================
 
 # Flush handlers so the verification below observes the service state AFTER any pending
@@ -10,21 +11,6 @@
 # Note: this flushes ALL pending handlers in the current play, not only this role's.
 - name: Chrony | test | Flush handlers
   ansible.builtin.meta: flush_handlers
-
-# Justification: Use command module as there is no native Ansible module to trigger clock stepping on the Chrony daemon.
-- name: Chrony | test | Force NTP sync
-  become: true
-  ansible.builtin.command: chronyc makestep
-  register: __chrony_makestep_result
-  changed_when:
-    - __chrony_makestep_result.rc == 0
-    - "'200 OK' in __chrony_makestep_result.stdout"
-    - "'Clock was stepped' in __chrony_makestep_result.stdout or 'stepped' in __chrony_makestep_result.stdout.lower()"
-  failed_when:
-    - __chrony_makestep_result.rc != 0
-    - "'not synchronised' not in __chrony_makestep_result.stdout.lower()"
-    - "'no suitable source' not in __chrony_makestep_result.stdout.lower()"
-  when: not ansible_check_mode
 
 # Justification: Use command module as there is no native Ansible module to wait for Chrony time synchronization.
 - name: Chrony | test | Ensure system is NTP time synced

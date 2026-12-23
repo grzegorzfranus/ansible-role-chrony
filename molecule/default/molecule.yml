@@ -51,6 +51,8 @@ scenario:
     - syntax
     - create
     - prepare
+    # Check mode has to work on a clean host, before anything is installed
+    - check
     - converge
     - idempotence
     - verify

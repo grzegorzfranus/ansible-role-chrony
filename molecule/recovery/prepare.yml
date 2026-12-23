@@ -1,0 +1,4 @@
+---
+# The recovery scenario starts from the same clean host as the default scenario.
+- name: molecule | Prepare
+  ansible.builtin.import_playbook: ../default/prepare.yml

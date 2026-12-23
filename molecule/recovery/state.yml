@@ -1,0 +1,16 @@
+---
+- name: State | Read chronyd process and activation time
+  ansible.builtin.command:
+    cmd: "systemctl show {{ __chrony_service_name }} --property=ActiveState,MainPID,ActiveEnterTimestampMonotonic"
+  register: __verify_state_service
+  changed_when: false
+
+- name: State | Read configuration checksum
+  ansible.builtin.stat:
+    path: "{{ __chrony_config_path }}"
+    checksum_algorithm: sha256
+  register: __verify_state_config
+
+- name: State | Record service and configuration state
+  ansible.builtin.set_fact:
+    __verify_state: "{{ __verify_state_service.stdout_lines | sort + [__verify_state_config.stat.checksum] }}"

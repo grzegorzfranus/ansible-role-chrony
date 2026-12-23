@@ -1,0 +1,40 @@
+---
+# Runs the role with a broken input and expects it to fail without touching the running service.
+# Expects: refuse_case (dict with name, message and vars)
+
+- name: "Refuse | Run the role with {{ refuse_case.name }}"
+  block:
+    - name: Refuse | Execute chrony role
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../.."
+      vars:
+        chrony_ntp_servers: "{{ refuse_case.vars.servers | default(__verify_defaults.chrony_ntp_servers) }}"
+        chrony_auth_settings: "{{ refuse_case.vars.auth | default(__verify_defaults.chrony_auth_settings) }}"
+        chrony_client_settings: "{{ refuse_case.vars.client | default(__verify_defaults.chrony_client_settings) }}"
+        chrony_local_stratum_enable: "{{ refuse_case.vars.stratum is defined }}"
+        chrony_local_stratum: "{{ refuse_case.vars.stratum | default(10) }}"
+        chrony_rtc_settings: "{{ __verify_defaults.chrony_rtc_settings | combine(refuse_case.vars.rtc | default({})) }}"
+
+    - name: Refuse | Record that the role accepted the input
+      ansible.builtin.set_fact:
+        __verify_refused: false
+        __verify_refuse_message: ""
+  rescue:
+    - name: Refuse | Record why the role refused the input
+      ansible.builtin.set_fact:
+        __verify_refused: true
+        __verify_refuse_message: "{{ ansible_failed_result.msg | default('') }}"
+
+- name: Refuse | Read state after the refused run
+  ansible.builtin.include_tasks: state.yml
+
+- name: "Refuse | Assert that the role refused {{ refuse_case.name }}"
+  ansible.builtin.assert:
+    that:
+      - __verify_refused
+      - refuse_case.message in __verify_refuse_message
+      - __verify_state == __verify_state_before
+    fail_msg: >-
+      Expected a refusal with '{{ refuse_case.message }}' and an untouched service.
+      refused={{ __verify_refused }}, message='{{ __verify_refuse_message }}',
+      before={{ __verify_state_before }}, after={{ __verify_state }}

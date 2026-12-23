@@ -16,8 +16,8 @@ This Ansible role installs and configures Chrony, a versatile implementation of 
 - 🧪 **Time Verification**: Built-in accuracy testing and validation
 - 🌐 **Flexible Topology**: Support for both client, server, and hybrid configurations
 - 🔄 **Automatic Updates**: Package upgrade capabilities with service management
-- 📝 **Configuration Backup**: Safe configuration deployment with rollback capability
-- 🧪 **Container Testing**: Molecule scenarios (`default`, `logging`) validated across 6 distributions in CI
+- 📝 **Safe Configuration Deployment**: Every configuration is backed up, validated with `chronyd -p` and rolled back when invalid
+- 🧪 **Container Testing**: Molecule scenarios (`default`, `logging`, `recovery`) validated across 6 distributions in CI
 
 ## 🎯 Architecture
 
@@ -131,11 +131,11 @@ chrony_maxdistance: 3.0
 |----------|-------------|---------|
 | `chrony_role_action` | Define which parts of the role to execute (Options: `all`, `prerequisites`, `install`, `configure`, `logrotate`, `upgrade`; note: `upgrade` upgrades the package and reapplies configuration) | `"all"` |
 | `chrony_service_enabled` | Enable the chrony service on boot and keep it running (false stops and disables it) | `true` |
-| `chrony_configure_logrotate` | Enable/disable logrotate configuration for Chrony logs | `false` |
+| `chrony_configure_logrotate` | Enable/disable logrotate configuration for Chrony logs (installs the `logrotate` package) | `false` |
 | `chrony_port_disabled` | Disable NTP listening port (UDP 123) for client-only nodes | `false` |
 | `chrony_bind_cmd_address_enable` | Restrict command socket binding to specific loopback addresses | `true` |
 | `chrony_bind_cmd_addresses` | List of loopback addresses to bind the command interface to | `["127.0.0.1", "::1"]` |
-| `chrony_run_test` | Run time synchronization verification after configuration | `false` |
+| `chrony_run_test` | Wait for time synchronization after configuration and fail when it is not reached (never steps the clock) | `false` |
 
 ### System Clock Management
 
@@ -156,8 +156,8 @@ chrony_maxdistance: 3.0
 | `chrony_command_key_id` | Key ID for NTP commands | `1` |
 | `chrony_default_access` | Default access policy (deny/allow) | `"deny"` |
 | `chrony_local_stratum_enable` | Enable local reference source to serve time even when unsynchronized | `false` |
-| `chrony_local_stratum` | Stratum level to report when serving time unsynchronized | `10` |
-| `chrony_auth_settings` | Authentication settings dictionary (`enable`, `selectmode`) | *See defaults/main.yml* |
+| `chrony_local_stratum` | Stratum level to report when serving time unsynchronized (1-15) | `10` |
+| `chrony_auth_settings` | Authentication settings dictionary (`enable`, `selectmode`: `require`, `prefer`, `mix`, `ignore`). `require` needs a source with `nts` or `key <id>` and `initstepslew` disabled | *See defaults/main.yml* |
 | `chrony_ntp_clients` | List of allowed NTP clients | `[]` |
 
 ### Leap Second Settings
@@ -173,7 +173,7 @@ chrony_maxdistance: 3.0
 |----------|-------------|---------|
 | `chrony_log_enable` | Enable logging | `true` |
 | `chrony_logdir_path` | Directory for storing log files | `"/var/log/chrony"` |
-| `chrony_log_options` | What information to log | `"measurements statistics tracking"` |
+| `chrony_log_options` | What information to log (`rawmeasurements`, `measurements`, `selection`, `statistics`, `tracking`, `rtc`, `refclocks`, `tempcomp`) | `"measurements statistics tracking"` |
 | `chrony_logchange` | Log clock changes larger than specified seconds | `"0.5"` |
 
 ### Logrotate Options
@@ -186,7 +186,7 @@ chrony_maxdistance: 3.0
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `chrony_rtc_settings` | Dictionary of RTC settings (`rtcsync_enable`, `rtconutc_enable`, `rtcfile_enable`, `rtcfile_path`, `rtcautotrim_enable`, `rtcautotrim_interval`, `rtcdevice`) | *See defaults/main.yml* |
+| `chrony_rtc_settings` | Dictionary of RTC settings (`rtcsync_enable`, `rtconutc_enable`, `rtcfile_enable`, `rtcfile_path`, `rtcautotrim_enable`, `rtcautotrim_interval`, `rtcdevice`). `rtcfile_enable` requires `rtcsync_enable: false` | *See defaults/main.yml* |
 
 ### Hardware Timestamping & Reference Clock
 
@@ -218,7 +218,7 @@ chrony_maxdistance: 3.0
 |----------|-------|-------------|
 | **Idempotent** | ✅ Yes | Running the role multiple times with the same parameters produces the same result. |
 | **Atomic** | ❌ No | The role can be partially applied. A failure mid-execution may leave the system in an intermediate state (e.g. package installed but not configured). |
-| **Check Mode** | ✅ Supported | Most tasks work in check mode. Mutating commands (installation, service state modification) are skipped. |
+| **Check Mode** | ✅ Supported | Works on configured and on clean hosts. On a host without chrony the configuration, service and logrotate tasks are skipped, because there is nothing to compare against yet. |
 | **Diff Mode** | ✅ Supported | Template tasks support diff mode for change preview. |
 
 ## 📤 Role Output
@@ -248,9 +248,6 @@ sudo chronyc sources -v
 # Check current time sync status
 sudo chronyc tracking | grep "Last offset"
 
-# Force time synchronization
-sudo chronyc makestep
-
 # Wait for sync and verify
 sudo chronyc waitsync 30
 ```
@@ -258,8 +255,8 @@ sudo chronyc waitsync 30
 ### Check Logs
 
 ```bash
-# View Chrony logs (if logging enabled)
-sudo tail -f /var/log/chrony/chrony.log
+# View Chrony logs (if logging enabled; one file per category in chrony_log_options)
+sudo tail -f /var/log/chrony/tracking.log
 
 # Check systemd logs
 sudo journalctl -u chrony -f
@@ -268,13 +265,12 @@ sudo journalctl -u chrony -f
 ## 🛡️ Security Features
 
 - ✅ **Secure Default Configuration**: Minimal attack surface with deny-by-default access policy (`chrony_default_access: "deny"`)
-- ✅ **File Permissions**: Proper ownership (`_chrony` / `chrony`) and restricted mode (`0640` / `0750`) for configuration and log directories
+- ✅ **File Permissions**: Configuration owned by `root` (`0644`), log directories owned by the service account (`_chrony` / `chrony`, `0750`)
 - ✅ **Service Isolation**: Runs with minimal required system privileges under dedicated service account
 - ✅ **Systemd Sandboxing & Dynamic Write Grants**: Automatically deploys a systemd drop-in (`50-chrony-paths.conf`) with `ReadWritePaths=` grants when user-configured write paths (such as `chrony_logdir_path`, log rotate archive path, or dump directories) fall outside the package unit's default granted paths (`/var/log/chrony`, `/var/lib/chrony`), ensuring chronyd operates correctly under `ProtectSystem=strict`.
-- ✅ **Authentication Support**: NTP authentication key management (`chrony_auth_settings`)
+- ✅ **Authentication Support**: Source selection policy for NTS and symmetric keys (`chrony_auth_settings`)
 - ✅ **Access Control**: Client subnet whitelist/blacklist capability (`chrony_ntp_clients`)
 - ✅ **Command Interface Binding**: Binds command socket strictly to loopback addresses (`127.0.0.1`, `::1`) by default
-- ✅ **Protected Secrets**: Protected keys inside `chrony.keys` (store using Ansible Vault in production)
 
 ### Uninstall
 
@@ -287,6 +283,8 @@ sudo apt remove chrony                 # or: sudo dnf remove chrony
 
 ### Roll-back Capabilities
 
+The role validates `chrony.conf` with `chronyd -p` before it restarts the service. When chronyd rejects the file, the role restores the previous one, fails with the message of chronyd and leaves the running service alone. A host whose configuration is already broken is repaired by running the role again.
+
 Configuration files are backed up automatically using Ansible's `backup: true` directive. If you need to revert to a previous state:
 
 1. Restore the configuration files from the `.bak` timestamps created in the configuration directory.
@@ -294,8 +292,9 @@ Configuration files are backed up automatically using Ansible's `backup: true` d
 
 ## 🧪 Check mode behavior
 
-- Most validation and status checks run normally in Check Mode.
-- Mutating commands (such as package installation and service management) are safely skipped.
+- All variable validation runs in Check Mode.
+- On a host without chrony the role reports the package installation and skips the configuration, service and logrotate tasks.
+- `chronyd -p` and the synchronization verification are skipped.
 
 ## 🌐 Network resilience
 
@@ -310,8 +309,8 @@ Configuration files are backed up automatically using Ansible's `backup: true` d
 ### Service Issues
 
 ```bash
-# Check configuration syntax
-sudo chronyc -n tracking
+# Check configuration syntax ('/etc/chrony.conf' on EL)
+sudo chronyd -p -f /etc/chrony/chrony.conf
 
 # View detailed journald logs
 sudo journalctl -u chrony --no-pager -n 50
@@ -364,10 +363,17 @@ ansible-role-chrony/
 │   │   ├── molecule.yml
 │   │   ├── prepare.yml
 │   │   └── verify.yml
-│   └── logging/             # Log rotation & archival testing scenario
+│   ├── logging/             # Log rotation & archival testing scenario
+│   │   ├── converge.yml
+│   │   ├── molecule.yml
+│   │   ├── prepare.yml
+│   │   └── verify.yml
+│   └── recovery/            # Broken host repair and invalid input scenario
 │       ├── converge.yml
 │       ├── molecule.yml
 │       ├── prepare.yml
+│       ├── refuse.yml
+│       ├── state.yml
 │       └── verify.yml
 ├── tasks/
 │   ├── main.yml             # Main task orchestration
@@ -425,7 +431,7 @@ Runs on every pull request. A new push to the same pull request cancels the run 
    - **Lint** — `yamllint` and `ansible-lint` (`ansible-lint.yml`)
    - **Galaxy Metadata Validation** — verifies `meta/main.yml` schema and requirements (`ansible-meta-validate.yml`)
    - **Security Scanning** — TruffleHog secret detection and Trivy IaC scanning (`ansible-security.yml`)
-   - **Molecule Integration Tests** — run after lint, metadata and security pass: a playbook syntax check, then the `default` and `logging` scenarios on Ubuntu 26.04, Ubuntu 24.04, Ubuntu 22.04, Debian 13, Debian 12 and Rocky Linux 9 (12 jobs, `ansible-molecule.yml`)
+   - **Molecule Integration Tests** — run after lint, metadata and security pass: a playbook syntax check, then the `default`, `logging` and `recovery` scenarios on Ubuntu 26.04, Ubuntu 24.04, Ubuntu 22.04, Debian 13, Debian 12 and Rocky Linux 9 (18 jobs, `ansible-molecule.yml`)
    - **SBOM** — a CycloneDX SBOM generated by Trivy and uploaded as a workflow artifact (`ansible-sbom.yml`)
 5. **Merge Check Gate** — single status check required by the repository ruleset; fails when any of the jobs above fails or is cancelled
 
@@ -490,9 +496,22 @@ Automated via [Release Please](https://github.com/googleapis/release-please). Re
         chrony_ntp_clients:
           - "allow 192.0.2.0/24"
           - "deny 198.51.100.100"
+        # NTS authenticates the time sources. With 'require' chronyd ignores every
+        # source without authentication, so all sources below use NTS.
+        chrony_ntp_servers:
+          - "time.cloudflare.com iburst nts"
+          - "nts.netnod.se iburst nts"
         chrony_auth_settings:
           enable: true
           selectmode: "require"
+        # initstepslew queries servers without authentication
+        chrony_client_settings:
+          use_dhcp: false
+          dhcp_sourcedir: "/run/chrony-dhcp"
+          conf_dir: "/etc/chrony/conf.d"
+          initstepslew:
+            threshold: 30
+            enable: false
 ```
 
 ### Full Feature Production Setup

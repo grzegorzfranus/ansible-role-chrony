@@ -9,5 +9,20 @@
 # Name of the Chrony package to install across distributions
 __chrony_package_name: "chrony"
 
+# Name of the logrotate package to install across distributions
+__chrony_logrotate_package_name: "logrotate"
+
+# Log categories accepted by the 'log' directive of chronyd
+# Valid values: list of strings
+__chrony_supported_log_options:
+  - "rawmeasurements"
+  - "measurements"
+  - "selection"
+  - "statistics"
+  - "tracking"
+  - "rtc"
+  - "refclocks"
+  - "tempcomp"
+
 # Absolute path to the logrotate configuration file for Chrony
 __chrony_logrotate_config_path: "/etc/logrotate.d/chrony"

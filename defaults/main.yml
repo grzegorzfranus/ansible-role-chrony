@@ -119,7 +119,7 @@ chrony_default_access: "deny"
 chrony_local_stratum_enable: false
 
 # Stratum level to report when operating locally unsynchronized
-# Valid values: integer between 1 and 16
+# Valid values: integer between 1 and 15
 chrony_local_stratum: 10
 
 # List of NTP clients allowed or denied access to this server
@@ -127,7 +127,8 @@ chrony_local_stratum: 10
 chrony_ntp_clients: []
 
 # Client authentication configuration for NTP sources
-# Valid values: dictionary with keys enable (bool), selectmode (require, prefer, ignore)
+# NOTE: 'require' needs a source with 'nts' or 'key <id>' and initstepslew disabled
+# Valid values: dictionary with keys enable (bool), selectmode (require, prefer, mix, ignore)
 chrony_auth_settings:
   enable: false
   selectmode: "require"
@@ -162,7 +163,8 @@ chrony_log_enable: true
 chrony_logdir_path: "/var/log/chrony"
 
 # Space-separated list of log categories to record
-# Valid values: space-separated tokens: measurements, statistics, tracking, rtc, refclocks, tempcomp
+# Valid values: space-separated tokens: rawmeasurements, measurements, selection, statistics,
+#   tracking, rtc, refclocks, tempcomp
 chrony_log_options: "measurements statistics tracking"
 
 # Threshold for logging system clock update adjustments (seconds)
@@ -194,6 +196,7 @@ chrony_logrotate_options:
 # Hardware RTC synchronization options
 
 # Real-Time Clock (RTC) hardware synchronization options
+# NOTE: rtcfile_enable and rtcsync_enable are mutually exclusive
 # Valid values: dictionary with keys rtcsync_enable (bool), rtconutc_enable (bool),
 #   rtcfile_enable (bool), rtcfile_path (str), rtcautotrim_enable (bool), rtcautotrim_interval (int), rtcdevice (str)
 chrony_rtc_settings:
