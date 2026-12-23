@@ -13,6 +13,7 @@
         chrony_client_settings: "{{ refuse_case.vars.client | default(__verify_defaults.chrony_client_settings) }}"
         chrony_local_stratum_enable: "{{ refuse_case.vars.stratum is defined }}"
         chrony_local_stratum: "{{ refuse_case.vars.stratum | default(10) }}"
+        __chrony_minimum_versions: "{{ refuse_case.vars.minimum | default(__verify_internal.__chrony_minimum_versions) }}"
         chrony_rtc_settings: "{{ __verify_defaults.chrony_rtc_settings | combine(refuse_case.vars.rtc | default({})) }}"
 
     - name: Refuse | Record that the role accepted the input

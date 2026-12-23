@@ -36,10 +36,26 @@
       - __chrony_binary_path is defined
       - __chrony_tzdata_legacy_package is defined
       - __chrony_unit_writable_paths is defined
+      - __chrony_minimum_versions is defined
     fail_msg: >-
       Internal OS-specific variables are not loaded.
       Ensure that vars/ files are correctly structured for this OS family.
     success_msg: "All internal OS-specific variables are loaded"
+
+# Development releases without a numeric version (e.g. Debian testing) are newer than the minimum
+- name: Chrony | assert | Validate supported OS release
+  vars:
+    __chrony_minimum_version: >-
+      {{ __chrony_minimum_versions[ansible_facts['distribution']]
+         | default(__chrony_minimum_versions[ansible_facts['os_family']]) }}
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution_version'] is version(__chrony_minimum_version, '>=')
+    fail_msg: >-
+      Unsupported release {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}.
+      The oldest supported release is {{ __chrony_minimum_version }}
+    success_msg: "OS release: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}"
+  when: ansible_facts['distribution_version'] is match('^[0-9]')
 
 # -----------------------------------------------------------------------------
 # 1. General Settings

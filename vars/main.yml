@@ -24,5 +24,12 @@ __chrony_supported_log_options:
   - "refclocks"
   - "tempcomp"
 
+# Oldest supported release per distribution, or per OS family for distributions without their own entry
+# Valid values: dictionary of version strings
+__chrony_minimum_versions:
+  Ubuntu: "24.04"
+  Debian: "12"
+  RedHat: "9"
+
 # Absolute path to the logrotate configuration file for Chrony
 __chrony_logrotate_config_path: "/etc/logrotate.d/chrony"

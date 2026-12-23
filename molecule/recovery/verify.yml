@@ -9,6 +9,11 @@
         file: "../../defaults/main.yml"
         name: __verify_defaults
 
+    - name: Verify | Load common internal variables
+      ansible.builtin.include_vars:
+        file: "../../vars/main.yml"
+        name: __verify_internal
+
     - name: Verify | Load OS specific variables
       ansible.builtin.include_vars:
         file: "../../vars/{{ ansible_facts['os_family'] | lower }}.yml"
@@ -59,6 +64,10 @@
           message: "rtcfile and rtcsync are both enabled"
           vars:
             rtc: {rtcfile_enable: true}
+        - name: "an unsupported OS release"
+          message: "The oldest supported release is 9999"
+          vars:
+            minimum: {Ubuntu: "9999", Debian: "9999", RedHat: "9999"}
         - name: "local stratum 16"
           message: "Must be an integer between 1 and 15"
           vars:
