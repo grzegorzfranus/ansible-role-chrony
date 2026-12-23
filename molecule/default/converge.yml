@@ -30,6 +30,7 @@
         ansible_facts['service_mgr'] == 'systemd'
       changed_when: false
       failed_when: __converge_systemctl_status.rc > 1
+      check_mode: false
 
   tasks:
     - name: Converge | Execute chrony role

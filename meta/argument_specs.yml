@@ -116,7 +116,7 @@ argument_specs:
         type: bool
         default: false
       chrony_local_stratum:
-        description: Stratum level to report when serving time unsynchronized.
+        description: Stratum level to report when serving time unsynchronized (1-15).
         type: int
         default: 10
       chrony_ntp_clients:
@@ -141,6 +141,7 @@ argument_specs:
             choices:
               - require
               - prefer
+              - mix
               - ignore
       chrony_leapsectz:
         description: Leap seconds timezone.
@@ -173,7 +174,7 @@ argument_specs:
       chrony_log_options:
         description: >-
           What information to log.
-          Options: measurements, statistics, tracking, rtc, refclocks, tempcomp.
+          Options: rawmeasurements, measurements, selection, statistics, tracking, rtc, refclocks, tempcomp.
         type: str
         default: "measurements statistics tracking"
       chrony_logchange:
@@ -238,7 +239,7 @@ argument_specs:
             type: bool
             default: true
           rtcfile_enable:
-            description: Enable RTC tracking file for drift compensation.
+            description: Enable RTC tracking file for drift compensation. Requires rtcsync_enable to be false.
             type: bool
             default: false
           rtcfile_path:

@@ -33,7 +33,6 @@
       tags:
         - always
         - chrony_validate
-  run_once: true
   tags:
     - always
     - chrony_validate
@@ -58,9 +57,20 @@
   tags:
     - chrony_upgrade
 
+# In check mode on a host without chrony there is no service, no service user and no
+# configuration directory yet, so the tasks below have nothing to compare against.
+- name: Chrony | main | Check if Chrony is installed
+  ansible.builtin.stat:
+    path: "{{ __chrony_binary_path }}"
+  register: __chrony_binary_check
+  tags:
+    - always
+
 - name: Chrony | configure | Configure Chrony service
   ansible.builtin.import_tasks: configure.yml
-  when: chrony_role_action in ['all', 'configure', 'upgrade']
+  when:
+    - chrony_role_action in ['all', 'configure', 'upgrade']
+    - not ansible_check_mode or __chrony_binary_check.stat.exists
   tags:
     - chrony_setup
     - chrony_configure
@@ -70,6 +80,7 @@
   when:
     - chrony_role_action in ['all', 'configure', 'logrotate']
     - chrony_configure_logrotate | default(false) | bool
+    - not ansible_check_mode or __chrony_binary_check.stat.exists
   tags:
     - chrony_config
     - chrony_logrotate
@@ -79,6 +90,7 @@
   when:
     - chrony_role_action in ['all', 'configure', 'logrotate', 'upgrade']
     - chrony_run_test | default(false) | bool
+    - chrony_service_enabled | bool
   tags:
     - chrony_test
     - chrony_verify

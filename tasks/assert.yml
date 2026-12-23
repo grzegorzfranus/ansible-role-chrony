@@ -27,6 +27,7 @@
   ansible.builtin.assert:
     that:
       - __chrony_package_name is defined
+      - __chrony_logrotate_package_name is defined
       - __chrony_service_name is defined
       - __chrony_config_path is defined
       - __chrony_log_directory_user is defined
@@ -189,10 +190,10 @@
       - chrony_local_stratum is defined
       - chrony_local_stratum is integer
       - chrony_local_stratum > 0
-      - chrony_local_stratum <= 16
+      - chrony_local_stratum <= 15
     fail_msg: >-
       Invalid local stratum '{{ chrony_local_stratum }}'.
-      Must be an integer between 1 and 16
+      Must be an integer between 1 and 15
     success_msg: "Local stratum is valid: {{ chrony_local_stratum }}"
   when: chrony_local_stratum_enable | default(false) | bool
 
@@ -203,7 +204,7 @@
     fail_msg: >-
       Invalid NTP client rule '{{ item }}'.
       Must be in format 'allow|deny <network>' (e.g., 'allow 192.0.2.0/24', 'deny 192.0.2.100').
-      See: https://chrony-project.org/doc/3.4/chrony.conf.html
+      See: https://chrony-project.org/doc/4.8/chrony.conf.html
     success_msg: "NTP client rule '{{ item }}' is valid"
   loop: "{{ chrony_ntp_clients }}"
   when: chrony_ntp_clients | length > 0
@@ -212,9 +213,26 @@
   ansible.builtin.assert:
     that:
       - chrony_auth_settings.enable is boolean
-      - chrony_auth_settings.selectmode in ['require', 'prefer', 'ignore']
+      - chrony_auth_settings.selectmode in ['require', 'prefer', 'mix', 'ignore']
     fail_msg: "Invalid chrony_auth_settings"
     success_msg: "Auth settings are valid"
+
+# With 'authselectmode require' chronyd never selects an unauthenticated source, so the host
+# would stay unsynchronized. 'initstepslew' queries servers without authentication, never gets
+# an acceptable answer in this mode and blocks the service until systemd kills it.
+- name: Chrony | assert | Validate required authentication is usable
+  ansible.builtin.assert:
+    that:
+      - chrony_ntp_servers | select('search', '\\s(nts|key\\s+[0-9]+)(\\s|$)') | list | length > 0
+      - not (chrony_client_settings.initstepslew.enable | bool)
+    fail_msg: >-
+      chrony_auth_settings.selectmode 'require' needs at least one source with the 'nts' or 'key <id>'
+      option in chrony_ntp_servers and chrony_client_settings.initstepslew.enable set to false.
+      Otherwise chronyd does not start or never synchronizes
+    success_msg: "Required authentication is usable"
+  when:
+    - chrony_auth_settings.enable | bool
+    - chrony_auth_settings.selectmode == 'require'
 
 # -----------------------------------------------------------------------------
 # 4. Leap Seconds Configuration
@@ -258,10 +276,10 @@
     that:
       - chrony_log_options is string
       - chrony_log_options | length > 0
-      - chrony_log_options.split() | difference(['measurements', 'statistics', 'tracking', 'rtc', 'refclocks', 'tempcomp']) | length == 0
+      - chrony_log_options.split() | difference(__chrony_supported_log_options) | length == 0
     fail_msg: >-
       Invalid log options '{{ chrony_log_options }}'.
-      Must be space-separated valid options: measurements, statistics, tracking, rtc, refclocks, tempcomp
+      Must be space-separated valid options: {{ __chrony_supported_log_options | join(', ') }}
     success_msg: "Log options are valid: {{ chrony_log_options }}"
   when: chrony_log_enable | default(false) | bool
 
@@ -331,6 +349,16 @@
     success_msg: "RTC file path is valid: {{ chrony_rtc_settings.rtcfile_path }}"
   when: chrony_rtc_settings.rtcfile_enable | default(false) | bool
 
+- name: Chrony | assert | Validate rtcfile excludes rtcsync
+  ansible.builtin.assert:
+    that:
+      - not (chrony_rtc_settings.rtcsync_enable | bool)
+    fail_msg: >-
+      rtcfile and rtcsync are both enabled. chronyd refuses to start with both directives.
+      Set 'chrony_rtc_settings.rtcsync_enable: false' to use rtcfile
+    success_msg: "rtcfile configuration is valid (rtcsync is disabled)"
+  when: chrony_rtc_settings.rtcfile_enable | default(false) | bool
+
 # rtcfile is required for rtcautotrim per chrony documentation
 - name: Chrony | assert | Validate rtcautotrim requires rtcfile
   ansible.builtin.assert:
@@ -340,7 +368,7 @@
       rtcautotrim is enabled but rtcfile is disabled.
       Per chrony documentation 'rtcautotrim' is only effective together with the 'rtcfile'
       directive. Set 'chrony_rtc_settings.rtcfile_enable: true'.
-      See: https://chrony-project.org/doc/3.4/chrony.conf.html
+      See: https://chrony-project.org/doc/4.8/chrony.conf.html
     success_msg: "rtcautotrim configuration is valid (rtcfile is enabled)"
   when: chrony_rtc_settings.rtcautotrim_enable | default(false) | bool
 

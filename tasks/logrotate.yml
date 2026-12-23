@@ -5,6 +5,16 @@
 # Configure logrotate for Chrony logs.
 # =============================================================================
 
+- name: Chrony | logrotate | Install logrotate package
+  become: true
+  ansible.builtin.package:
+    name: "{{ __chrony_logrotate_package_name }}"
+    state: present
+  register: __chrony_logrotate_install
+  retries: 3
+  delay: 5
+  until: __chrony_logrotate_install is succeeded
+
 - name: Chrony | logrotate | Ensure archive log directory exists
   become: true
   ansible.builtin.file:
@@ -16,7 +26,6 @@
   when: >
     chrony_logrotate_options.archive_directory_path is defined and
     chrony_logrotate_options.archive_directory_path | length > 0
-
 
 - name: Chrony | logrotate | Deploy logrotate configuration file
   become: true
