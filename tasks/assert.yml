@@ -595,14 +595,18 @@
 # The role sets owner and mode of these directories
 - name: Chrony | assert | Validate that no system directory is handed over to chronyd
   vars:
+    __chrony_owned_paths: "{{ (__chrony_log_paths + __chrony_state_paths + __chrony_archive_paths) | unique }}"
     __chrony_refused_paths: >-
-      {{ (__chrony_log_paths + __chrony_state_paths + __chrony_archive_paths) | intersect(__chrony_protected_paths) | sort }}
+      {{ (__chrony_owned_paths | intersect(__chrony_protected_paths)
+          + __chrony_owned_paths | select('match', __chrony_protected_trees_regex) | list
+          + __chrony_owned_paths | select('search', __chrony_unnormalized_path_regex) | list) | unique | sort }}
   ansible.builtin.assert:
     that:
       - __chrony_refused_paths | length == 0
     fail_msg: >-
       System directories cannot be used by chrony: '{{ __chrony_refused_paths | join("', '") }}'.
       The role would make the service user their owner. Use a subdirectory (e.g. '/var/log/chrony')
+      outside of directories such as '/etc' and '/usr', and write the path without '//', '.' and '..'
     success_msg: "No system directory is used"
 
 - name: Chrony | assert | Validate temperature compensation settings

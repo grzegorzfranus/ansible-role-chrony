@@ -93,6 +93,25 @@
     success_msg: "All NTS files exist"
   when: not ansible_check_mode
 
+# The file module gives its owner and mode to every directory it creates on the way, so missing
+# parents are created first. Existing directories are never changed.
+- name: Chrony | configure | Check parents of the log and state directories
+  become: true
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ (__chrony_log_paths + __chrony_state_paths) | map('dirname') | unique | list }}"
+  register: __chrony_parent_directories
+
+- name: Chrony | configure | Create missing parents of the log and state directories
+  become: true
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+  loop: "{{ __chrony_parent_directories.results | rejectattr('stat.exists') | map(attribute='item') | list }}"
+
 - name: Chrony | configure | Ensure log directory exists
   become: true
   ansible.builtin.file:
@@ -155,6 +174,27 @@
       register: __chrony_config_validation
       changed_when: false
       when: not ansible_check_mode
+
+    # chronyd starts with too few sources, but it never synchronizes. 'chronyd -p' prints normalized lines,
+    # also from the files in 'confdir'. Sources in a 'sourcedir' are not known, and a pool counts with all its servers.
+    - name: Chrony | configure | Validate that enough time sources are configured
+      vars:
+        __chrony_directives: "{{ __chrony_config_validation.stdout_lines | default([]) | map('trim') | list }}"
+        __chrony_pools: "{{ __chrony_directives | select('match', '(?i)pool ') | list }}"
+        __chrony_source_count: >-
+          {{ (__chrony_directives | select('match', '(?i)(server|peer|refclock) ') | list | length)
+             + (__chrony_pools | map('regex_search', '(?i)(?<= maxsources )[0-9]+')
+                | map('default', 4, true) | map('int') | sum) }}
+      ansible.builtin.assert:
+        that:
+          - __chrony_source_count | int == 0 or __chrony_source_count | int >= chrony_num_minsources
+        fail_msg: >-
+          chrony_num_minsources is {{ chrony_num_minsources }}, but only {{ __chrony_source_count }} time source(s)
+          are configured, so chronyd would never synchronize
+        success_msg: "Enough time sources are configured"
+      when:
+        - not ansible_check_mode
+        - __chrony_directives | select('match', '(?i)sourcedir ') | list | length == 0
 
     # 'chronyd -p' does not read the files in 'sourcedir', and chronyd only logs their errors.
     # The syntax is the same as in the configuration file, so the file is validated on its own.
