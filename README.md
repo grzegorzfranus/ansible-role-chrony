@@ -178,7 +178,7 @@ Version 5.0 contains breaking changes. Check these points before you upgrade:
 | `chrony_sources` | List of time sources of mixed types: `address` (required), `type` (`server`, `pool`, `peer`), `options`, `nts`, `key`. Replaces `chrony_ntp_source_mode` and `chrony_ntp_servers` when it is not empty | `[]` |
 | `chrony_refclocks` | List of reference clocks: `driver` (`PPS`, `PHC`, `SOCK`, `SHM`), `parameter` (device, socket or segment), `options` | `[]` |
 | `chrony_sourcedir_enable` | Read time sources from `chrony_sourcedir_path`. The role keeps its own sources there too (`ansible.sources`) and applies their changes with `chronyc reload sources` instead of a restart | `false` |
-| `chrony_sourcedir_path` | Directory with `*.sources` files. On Debian and Ubuntu it must be below `/etc/chrony` because of AppArmor | `"/etc/chrony/sources.d"` |
+| `chrony_sourcedir_path` | Directory with `*.sources` files | `"/etc/chrony/sources.d"` |
 | `chrony_maxdistance` | Maximum allowed root distance in seconds | `3.0` |
 | `chrony_ntsdumpdir` | Directory for storing NTS cookies and keys | `"/var/lib/chrony"` |
 | `chrony_num_minsources` | Minimum number of sources required for synchronization | `1` |
@@ -316,10 +316,24 @@ sudo journalctl -u chrony -f
 - ✅ **Secure Default Configuration**: Minimal attack surface with deny-by-default access policy (`chrony_default_access: "deny"`)
 - ✅ **File Permissions**: Configuration owned by `root` (`0644`), log directories owned by the service account (`_chrony` / `chrony`, `0750`)
 - ✅ **Service Isolation**: Runs with minimal required system privileges under dedicated service account
-- ✅ **Systemd Sandboxing & Dynamic Write Grants**: Automatically deploys a systemd drop-in (`50-chrony-paths.conf`) with `ReadWritePaths=` grants when user-configured write paths (such as `chrony_logdir_path`, log rotate archive path, or dump directories) fall outside the package unit's default granted paths (`/var/log/chrony`, `/var/lib/chrony`), ensuring chronyd operates correctly under `ProtectSystem=strict`.
+- ✅ **Mandatory Access Control**: Custom paths work under the systemd sandboxing, AppArmor and SELinux, see [Custom Paths](#custom-paths)
 - ✅ **Authentication**: Symmetric keys (`chrony_keys`, never shown in the output), NTS client and server, and a source selection policy (`chrony_auth_settings`)
 - ✅ **Access Control**: Client subnet whitelist/blacklist capability (`chrony_ntp_clients`)
 - ✅ **Command Interface Binding**: Binds command socket strictly to loopback addresses (`127.0.0.1`, `::1`) by default
+
+### Custom Paths
+
+The packages restrict chronyd to `/var/log/chrony`, `/var/lib/chrony` and its configuration directory. When you configure other paths, the role adds exactly these paths:
+
+| Layer | Systems | What the role changes |
+|-------|---------|-----------------------|
+| systemd | all | `ReadWritePaths=` in the drop-in `50-chrony-paths.conf` |
+| AppArmor | Debian, Ubuntu | A block in `/etc/apparmor.d/local/usr.sbin.chronyd`, also for custom `conf_dir`, `chrony_sourcedir_path`, NTS certificates, temperature sensors and SOCK reference clocks |
+| SELinux | EL | File contexts `chronyd_var_log_t` and `chronyd_var_lib_t`, `etc_t` for a custom `conf_dir` and `chrony_sourcedir_path`, and `ntp_port_t` for a custom `chrony_port`. Installs `policycoreutils-python-utils` when it is needed |
+
+- The service user becomes the owner of the configured write directories. The role refuses system directories such as `/var/log` or `/srv`.
+- The systemd and AppArmor changes disappear when you return to the default paths. SELinux contexts and ports stay, remove them with `semanage fcontext -d` and `semanage port -d`.
+- On EL keep NTS certificates below `/etc`, because the role sets no SELinux contexts for them.
 
 ### Uninstall
 
@@ -440,6 +454,8 @@ ansible-role-chrony/
 ├── tasks/
 │   ├── main.yml             # Main task orchestration
 │   ├── assert.yml           # Variable validation and system compatibility
+│   ├── access.yml           # Access to custom paths (systemd, AppArmor)
+│   ├── selinux.yml          # SELinux contexts and port for custom settings
 │   ├── prerequisites.yml    # System preparation and conflict checking
 │   ├── install.yml          # Package installation
 │   ├── configure.yml        # Chrony configuration file and service
@@ -447,6 +463,8 @@ ansible-role-chrony/
 │   ├── upgrade.yml          # Package upgrade tasks
 │   └── test.yml             # Validation and time check
 ├── templates/
+│   ├── apparmor/
+│   │   └── chronyd.j2       # AppArmor rules for custom paths
 │   ├── chrony/
 │   │   ├── ansible.sources.j2 # Time sources in the source directory
 │   │   ├── chrony.conf.j2   # Main chrony configuration template

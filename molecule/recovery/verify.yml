@@ -121,6 +121,14 @@
           vars:
             cert: "/etc/chrony/missing.crt"
             certkey: "/etc/chrony/missing.key"
+        - name: "a system directory for the logs"
+          message: "System directories cannot be used by chrony: '/var/log'"
+          vars:
+            logdir: "/var/log/"
+        - name: "a system directory for the RTC file"
+          message: "System directories cannot be used by chrony: '/var/lib'"
+          vars:
+            rtc: {rtcsync_enable: false, rtcfile_enable: true, rtcfile_path: "/var/lib/rtc"}
         - name: "a reference clock without a device path"
           message: "Invalid reference clock"
           vars:

@@ -10,6 +10,7 @@
       vars:
         chrony_ntp_servers: "{{ refuse_case.vars.servers | default(__verify_defaults.chrony_ntp_servers) }}"
         chrony_sources: "{{ refuse_case.vars.sources | default([]) }}"
+        chrony_logdir_path: "{{ refuse_case.vars.logdir | default(__verify_defaults.chrony_logdir_path) }}"
         chrony_keys: "{{ refuse_case.vars.symkeys | default([]) }}"
         chrony_nts_server_cert: "{{ refuse_case.vars.cert | default('') }}"
         chrony_nts_server_key: "{{ refuse_case.vars.certkey | default('') }}"

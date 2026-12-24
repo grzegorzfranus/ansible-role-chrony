@@ -111,7 +111,7 @@ chrony_refclocks: []
 chrony_sourcedir_enable: false
 
 # Directory with time sources, used when chrony_sourcedir_enable is true
-# Valid values: absolute path string (on Debian and Ubuntu below /etc/chrony because of AppArmor)
+# Valid values: absolute path string
 chrony_sourcedir_path: "/etc/chrony/sources.d"
 
 # Maximum root distance to allow clock synchronization (seconds)
@@ -235,6 +235,7 @@ chrony_leapsec_settings:
 chrony_log_enable: true
 
 # Absolute path to directory where chrony log files are saved
+# NOTE: the service user becomes the owner, so system directories such as /var/log are refused
 # Valid values: absolute path string
 chrony_logdir_path: "/var/log/chrony"
 

@@ -43,6 +43,62 @@ __chrony_conflicting_services:
 # Directory for extra configuration files, taken from the distribution when the user does not set it
 __chrony_confdir: "{{ chrony_client_settings.conf_dir | default(__chrony_confdir_path, true) }}"
 
+# Directories in which chronyd writes logs
+__chrony_log_paths: "{{ [chrony_logdir_path | regex_replace('/+$', '')] if chrony_log_enable | bool else [] }}"
+
+# Directories in which chronyd writes its state
+__chrony_state_paths: >-
+  {{ ([chrony_system_settings.dumpdir, chrony_ntsdumpdir]
+      + ([chrony_rtc_settings.rtcfile_path | dirname] if chrony_rtc_settings.rtcfile_enable | bool else []))
+     | map('regex_replace', '/+$', '') | unique | list }}
+
+# Directories for rotated logs, written by logrotate and never by chronyd
+__chrony_archive_paths: >-
+  {{ [chrony_logrotate_options.archive_directory_path | regex_replace('/+$', '')]
+     if chrony_configure_logrotate | bool and chrony_logrotate_options.archive_directory_path | length > 0 else [] }}
+
+# Directories to which the unit of the distribution grants no write access
+__chrony_custom_write_paths: >-
+  {{ (__chrony_log_paths + __chrony_state_paths) | unique
+     | reject('match', '^(' + (__chrony_unit_writable_paths | map('regex_escape') | join('|')) + ')(/|$)') | list }}
+
+# Directories that the role never hands over to the service user
+# Valid values: list of absolute path strings
+__chrony_protected_paths:
+  ["", "/bin", "/boot", "/dev", "/etc", "/etc/chrony", "/home", "/lib", "/media", "/mnt", "/opt", "/proc", "/root",
+   "/run", "/sbin", "/srv", "/sys", "/tmp", "/usr", "/usr/lib", "/usr/local", "/var", "/var/cache", "/var/lib",
+   "/var/log", "/var/opt", "/var/run", "/var/spool", "/var/tmp"]
+
+# AppArmor profile of the chrony package on Debian and Ubuntu, and the file for local additions to it
+__chrony_apparmor_profile_path: "/etc/apparmor.d/usr.sbin.chronyd"
+__chrony_apparmor_local_path: "/etc/apparmor.d/local/usr.sbin.chronyd"
+
+# Directories without write access in the AppArmor profile, which allows no subdirectories
+# Sorted, because 'difference' returns a random order and every change reloads the profile
+__chrony_apparmor_write_paths: >-
+  {{ (__chrony_log_paths + __chrony_state_paths) | unique | difference(__chrony_unit_writable_paths) | sort }}
+
+# Files and directories without read access in the AppArmor profile
+__chrony_apparmor_read_paths: >-
+  {{ ([__chrony_confdir, chrony_nts_server_cert, chrony_nts_server_key]
+      + chrony_nts_trusted_certs
+      + ([chrony_sourcedir_path] if chrony_sourcedir_enable | bool else [])
+      + ([chrony_client_settings.dhcp_sourcedir] if chrony_client_settings.use_dhcp | bool else [])
+      + ([chrony_temp_compensation.sensor_file, chrony_temp_compensation.config_file]
+         if chrony_temp_compensation.enable | bool else []))
+     | select | reject('match', '^/(etc/chrony|run/chrony-dhcp)(/|$)') | unique | list }}
+
+# SELinux types of the directories outside of the default ones
+# Valid values: list of [path, type] pairs
+__chrony_selinux_contexts: >-
+  {{ (__chrony_log_paths | product(['chronyd_var_log_t']) | list
+      + __chrony_state_paths | difference(__chrony_log_paths) | product(['chronyd_var_lib_t']) | list
+      + __chrony_archive_paths | reject('match', '^/var/log/') | product(['chronyd_var_log_t']) | list
+      + ([__chrony_confdir] + ([chrony_sourcedir_path] if chrony_sourcedir_enable | bool else []))
+        | map('regex_replace', '/+$', '') | reject('match', '^/etc/') | difference(__chrony_protected_paths)
+        | unique | product(['etc_t']) | list)
+     | rejectattr(0, 'match', '^(/var/log/chrony|/var/lib/chrony)(/|$)') | list }}
+
 # File with the time sources of the role, used when chrony_sourcedir_enable is true
 __chrony_sources_file_path: "{{ chrony_sourcedir_path }}/ansible.sources"
 

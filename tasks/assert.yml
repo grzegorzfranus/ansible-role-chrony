@@ -563,6 +563,19 @@
     fail_msg: "chrony_system_settings.dumpdir must be an absolute path"
     success_msg: "System settings are valid"
 
+# The role sets owner and mode of these directories
+- name: Chrony | assert | Validate that no system directory is handed over to chronyd
+  vars:
+    __chrony_refused_paths: >-
+      {{ (__chrony_log_paths + __chrony_state_paths + __chrony_archive_paths) | intersect(__chrony_protected_paths) | sort }}
+  ansible.builtin.assert:
+    that:
+      - __chrony_refused_paths | length == 0
+    fail_msg: >-
+      System directories cannot be used by chrony: '{{ __chrony_refused_paths | join("', '") }}'.
+      The role would make the service user their owner. Use a subdirectory (e.g. '/var/log/chrony')
+    success_msg: "No system directory is used"
+
 - name: Chrony | assert | Validate temperature compensation settings
   ansible.builtin.assert:
     that:
