@@ -5,6 +5,13 @@ All notable changes to this Chrony NTP role will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.2.0](https://github.com/grzegorzfranus/ansible-role-chrony/compare/v5.1.0...v5.2.0) (2026-12-24)
+
+
+### Features
+
+* **auth:** manage symmetric keys and NTS certificates ([#91](https://github.com/grzegorzfranus/ansible-role-chrony/issues/91)) ([#92](https://github.com/grzegorzfranus/ansible-role-chrony/issues/92)) ([96ca831](https://github.com/grzegorzfranus/ansible-role-chrony/commit/96ca83171423bee37472f84c32da7fd5865819dd))
+
 ## [5.1.0](https://github.com/grzegorzfranus/ansible-role-chrony/compare/v5.0.0...v5.1.0) (2026-12-24)
 
 
