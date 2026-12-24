@@ -1,0 +1,8 @@
+#jinja2: trim_blocks: True, lstrip_blocks: True
+{{ ansible_managed | comment }}
+# The packaged timer runs logrotate once a day, which is not enough for 'hourly' in {{ __chrony_logrotate_config_path }}
+[Timer]
+OnCalendar=
+OnCalendar=hourly
+AccuracySec=1m
+RandomizedDelaySec=5m

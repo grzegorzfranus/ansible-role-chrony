@@ -25,14 +25,15 @@
       vars:
         chrony_log_enable: true
         chrony_logdir_path: "/var/log/chrony-test"
+        # Serves time, so that smoothtime is tested too
+        chrony_ntp_clients: ["allow 192.0.2.0/24"]
         chrony_configure_logrotate: true
         chrony_logrotate_options:
-          frequency: "daily"
+          frequency: "hourly"
           count: 7
           missingok: true
           compress: true
           nocreate: false
           copytruncate: true
           dateext: true
-          dateformat: "-%Y%m%d"
           archive_directory_path: "/var/log/chrony-test/archive"

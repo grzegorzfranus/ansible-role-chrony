@@ -36,6 +36,22 @@
           - __verify_active.stdout == 'active'
           - "'bogusdirective' not in __verify_config.stdout"
 
+    - name: Verify | Read state of the conflicting time services
+      ansible.builtin.command:
+        cmd: "systemctl show {{ item }} --property=ActiveState,UnitFileState"
+      loop: ["ntpsec", "openntpd"]
+      register: __verify_conflicting
+      changed_when: false
+
+    - name: Verify | Assert that the conflicting time services are stopped and disabled
+      ansible.builtin.assert:
+        that:
+          - "'ActiveState=inactive' in item.stdout_lines or 'ActiveState=failed' in item.stdout_lines"
+          - "'UnitFileState=disabled' in item.stdout_lines"
+      loop: "{{ __verify_conflicting.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
     - name: Verify | Read state before the refused runs
       ansible.builtin.include_tasks: state.yml
 
@@ -60,6 +76,9 @@
           vars:
             auth: {enable: true, selectmode: "require"}
             servers: ["192.0.2.1 iburst nts"]
+            client: >-
+              {{ __verify_defaults.chrony_client_settings
+                 | combine({'initstepslew': {'threshold': 30, 'enable': true}}) }}
         - name: "rtcfile together with rtcsync"
           message: "rtcfile and rtcsync are both enabled"
           vars:
@@ -68,6 +87,18 @@
           message: "The oldest supported release is 9999"
           vars:
             minimum: {Ubuntu: "9999", Debian: "9999", RedHat: "9999"}
+        - name: "a timezone without leap seconds"
+          message: "Must be a leap second aware timezone"
+          vars:
+            leapsectz: "UTC"
+        - name: "hourly rotation without the hour in the file name"
+          message: "only one rotation per day would work"
+          vars:
+            logrotate: {frequency: "hourly"}
+        - name: "the renamed option rtcautotrim_interval"
+          message: "rtcautotrim_interval"
+          vars:
+            rtc: {rtcautotrim_interval: 30}
         - name: "local stratum 16"
           message: "Must be an integer between 1 and 15"
           vars:

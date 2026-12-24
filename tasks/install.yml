@@ -18,17 +18,3 @@
   retries: 3
   delay: 5
   until: __chrony_package_install is succeeded
-
-- name: Chrony | install | Install package providing right/ timezone data
-  become: true
-  ansible.builtin.package:
-    name: "{{ __chrony_tzdata_legacy_package }}"
-    state: present
-  register: __chrony_tzdata_install
-  retries: 3
-  delay: 5
-  until: __chrony_tzdata_install is succeeded
-  when:
-    - chrony_leapsectz is defined
-    - "'right/' in chrony_leapsectz"
-    - __chrony_tzdata_legacy_package | length > 0

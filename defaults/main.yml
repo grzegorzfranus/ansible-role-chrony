@@ -71,12 +71,13 @@ chrony_run_test: false
 chrony_ntp_source_mode: "server"
 
 # List of NTP servers or pool addresses to synchronize with
+# NOTE: public servers limit the request rate, so do not shorten the polling interval (minpoll, maxpoll) for them
 # Valid values: list of strings formatted as '<address> [options]'
 chrony_ntp_servers:
-  - "0.pool.ntp.org iburst minpoll 4 maxpoll 8"
-  - "1.pool.ntp.org iburst minpoll 4 maxpoll 8"
-  - "2.pool.ntp.org iburst minpoll 4 maxpoll 8"
-  - "3.pool.ntp.org iburst minpoll 4 maxpoll 8"
+  - "0.pool.ntp.org iburst"
+  - "1.pool.ntp.org iburst"
+  - "2.pool.ntp.org iburst"
+  - "3.pool.ntp.org iburst"
 
 # Maximum root distance to allow clock synchronization (seconds)
 # Valid values: float in seconds, greater than 0 and up to 16.0
@@ -106,10 +107,6 @@ chrony_makestep: "1.0 3"
 # -----------------------------------------------------------------------------
 # Access control, stratum, client access, and authentication settings
 
-# Key ID used to authenticate chronyc command queries
-# Valid values: positive integer greater than 0
-chrony_command_key_id: 1
-
 # Default access control policy for incoming NTP client queries
 # Valid values: deny, allow
 chrony_default_access: "deny"
@@ -136,13 +133,15 @@ chrony_auth_settings:
 # -----------------------------------------------------------------------------
 # 4. Leap Seconds Configuration
 # -----------------------------------------------------------------------------
-# Configure timezone and slew rate for leap second corrections
+# Configure leap second source and slew rate
 
-# Timezone for leap seconds database (empty string disables handling)
-# Valid values: timezone string (e.g. 'right/UTC', 'UTC') or empty string
+# Leap second aware timezone used as the source of leap seconds (empty string disables handling)
+# NOTE: Debian 13+ and Ubuntu 26.04+ use the leap second list of the tzdata package instead of the timezone
+# Valid values: 'right/<timezone>' string (e.g. 'right/UTC') or empty string
 chrony_leapsectz: "right/UTC"
 
 # Leap seconds handling policy and slew rate settings
+# NOTE: maxslewrate always applies, mode needs a leap second source, smoothtime also needs a host that serves time
 # Valid values: dictionary with keys mode (str), maxslewrate (float > 0), smoothtime (str)
 chrony_leapsec_settings:
   mode: "slew"
@@ -177,6 +176,7 @@ chrony_logchange: "0.5"
 # Configure log rotation policy for chrony log files
 
 # Logrotate configuration options for managing chrony log retention
+# NOTE: 'hourly' also switches logrotate.timer of the host to hourly runs and needs '%H' in dateformat
 # Valid values: dictionary with keys archive_directory_path (str), frequency (enum),
 #   count (int > 0), missingok (bool), compress (bool), nocreate (bool), copytruncate (bool), dateext (bool), dateformat (str)
 chrony_logrotate_options:
@@ -198,14 +198,14 @@ chrony_logrotate_options:
 # Real-Time Clock (RTC) hardware synchronization options
 # NOTE: rtcfile_enable and rtcsync_enable are mutually exclusive
 # Valid values: dictionary with keys rtcsync_enable (bool), rtconutc_enable (bool),
-#   rtcfile_enable (bool), rtcfile_path (str), rtcautotrim_enable (bool), rtcautotrim_interval (int), rtcdevice (str)
+#   rtcfile_enable (bool), rtcfile_path (str), rtcautotrim_enable (bool), rtcautotrim_threshold (int, seconds), rtcdevice (str)
 chrony_rtc_settings:
   rtcsync_enable: true
   rtconutc_enable: true
   rtcfile_enable: false
   rtcfile_path: "/var/lib/chrony/rtc"
   rtcautotrim_enable: false
-  rtcautotrim_interval: 30
+  rtcautotrim_threshold: 30
   rtcdevice: ""
 
 # -----------------------------------------------------------------------------
@@ -247,12 +247,14 @@ chrony_temp_compensation:
 # DHCP sourcing options and initstepslew thresholds
 
 # NTP client integration options, DHCP sourcing, and initstepslew thresholds
+# NOTE: empty conf_dir uses the directory of the distribution (/etc/chrony/conf.d or /etc/chrony.d on EL)
+# NOTE: initstepslew is deprecated and never uses authentication, chrony_makestep replaces it
 # Valid values: dictionary with keys use_dhcp (bool), dhcp_sourcedir (str), conf_dir (str),
 #   initstepslew (dict with threshold (int > 0), enable (bool))
 chrony_client_settings:
   use_dhcp: false
   dhcp_sourcedir: "/run/chrony-dhcp"
-  conf_dir: "/etc/chrony/conf.d"
+  conf_dir: ""
   initstepslew:
     threshold: 30
-    enable: true
+    enable: false

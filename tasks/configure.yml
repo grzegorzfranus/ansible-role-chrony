@@ -10,7 +10,7 @@
 - name: Chrony | configure | Ensure confdir directory exists
   become: true
   ansible.builtin.file:
-    path: "{{ chrony_client_settings.conf_dir | default(__chrony_confdir_path) }}"
+    path: "{{ __chrony_confdir }}"
     state: directory
     mode: "0755"
     owner: root
@@ -26,13 +26,11 @@
     owner: "{{ __chrony_log_directory_user }}"
   when: chrony_log_enable | bool
 
-- name: Chrony | configure | Check if leapsectz timezone file exists
+- name: Chrony | configure | Check if the leap second source exists
   ansible.builtin.stat:
-    path: "/usr/share/zoneinfo/{{ chrony_leapsectz }}"
-  register: __chrony_leapsectz_file
-  when:
-    - chrony_leapsectz is defined
-    - chrony_leapsectz | length > 0
+    path: "{{ __chrony_leap_source_path }}"
+  register: __chrony_leap_source_file
+  when: chrony_leapsectz | length > 0
 
 - name: Chrony | configure | Manage systemd path access overrides
   vars:

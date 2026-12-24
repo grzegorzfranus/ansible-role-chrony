@@ -53,7 +53,7 @@
       ansible.builtin.assert:
         that:
           - "'dateext' in (__verify_logrotate_slurp.content | b64decode)"
-          - "'dateformat -%Y%m%d' in (__verify_logrotate_slurp.content | b64decode)"
+          - "'dateformat .%Y-%m-%d-%H' in (__verify_logrotate_slurp.content | b64decode)"
         fail_msg: "Rendered logrotate configuration does not contain the expected dateformat directive"
         success_msg: "Rendered logrotate configuration contains the expected dateformat directive"
 
@@ -67,3 +67,96 @@
       ansible.builtin.assert:
         that:
           - __verify_logrotate_dryrun.rc == 0
+
+    - name: Verify | Read the schedule of the logrotate timer
+      ansible.builtin.command:
+        cmd: "systemctl show logrotate.timer --property=ActiveState,TimersCalendar"
+      register: __verify_timer_hourly
+      changed_when: false
+
+    - name: Verify | Assert that logrotate runs every hour
+      ansible.builtin.assert:
+        that:
+          - "'ActiveState=active' in __verify_timer_hourly.stdout_lines"
+          - "'OnCalendar=*-*-* *:00:00' in __verify_timer_hourly.stdout"
+          - "'OnCalendar=*-*-* 00:00:00' not in __verify_timer_hourly.stdout"
+
+    - name: Verify | Create a log file to rotate
+      ansible.builtin.copy:
+        dest: "/var/log/chrony-test/rotation.log"
+        content: "test"
+        mode: "0644"
+
+    - name: Verify | Rotate the logs
+      ansible.builtin.command:
+        cmd: "logrotate -f -s /tmp/logrotate.state /etc/logrotate.d/chrony"
+      changed_when: true
+
+    - name: Verify | Find the rotated log file
+      ansible.builtin.find:
+        paths: "/var/log/chrony-test/archive"
+        patterns: 'rotation\.log\.[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}\.gz'
+        use_regex: true
+      register: __verify_rotated
+
+    - name: Verify | Assert that the rotated log file name contains the hour
+      ansible.builtin.assert:
+        that:
+          - __verify_rotated.matched == 1
+
+    - name: Verify | Read chrony configuration of a time server
+      ansible.builtin.shell:
+        cmd: "cat /etc/chrony/chrony.conf 2>/dev/null || cat /etc/chrony.conf"
+      register: __verify_server_config
+      changed_when: false
+
+    - name: Verify | Assert that a time server uses smoothtime
+      ansible.builtin.assert:
+        that:
+          - "'smoothtime 400 0.001 leaponly' in __verify_server_config.stdout_lines"
+
+    - name: Verify | Switch to daily rotation and disable the leap second source
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../.."
+      vars:
+        chrony_role_action: "configure"
+        chrony_leapsectz: ""
+        chrony_ntp_clients: ["allow 192.0.2.0/24"]
+        chrony_logdir_path: "/var/log/chrony-test"
+        chrony_configure_logrotate: true
+        chrony_logrotate_options:
+          frequency: "daily"
+          count: 7
+          missingok: true
+          compress: true
+          nocreate: false
+          copytruncate: true
+          dateext: true
+          dateformat: "-%Y%m%d"
+          archive_directory_path: "/var/log/chrony-test/archive"
+
+    - name: Verify | Apply pending restarts
+      ansible.builtin.meta: flush_handlers
+
+    - name: Verify | Read the state after the switch
+      ansible.builtin.shell:
+        cmd: |
+          systemctl show logrotate.timer --property=TimersCalendar
+          grep dateformat /etc/logrotate.d/chrony
+          cat /etc/chrony/chrony.conf 2>/dev/null || cat /etc/chrony.conf
+      register: __verify_daily
+      changed_when: false
+
+    - name: Verify | Assert that the packaged logrotate schedule is back
+      ansible.builtin.assert:
+        that:
+          - "'OnCalendar=*-*-* 00:00:00' in __verify_daily.stdout"
+          - "'OnCalendar=*-*-* *:00:00' not in __verify_daily.stdout"
+          - "'dateformat -%Y%m%d' in __verify_daily.stdout"
+
+    - name: Verify | Assert that only maxslewrate is left without a leap second source
+      ansible.builtin.assert:
+        that:
+          - "'maxslewrate 1000.0' in __verify_daily.stdout_lines"
+          - "'leapsec' not in __verify_daily.stdout"
+          - "'smoothtime' not in __verify_daily.stdout"

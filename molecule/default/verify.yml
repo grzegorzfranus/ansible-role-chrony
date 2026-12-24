@@ -107,12 +107,12 @@
 
     - name: Verify | Debug | Check confdir exists
       ansible.builtin.stat:
-        path: /etc/chrony/conf.d
+        path: "{{ __chrony_confdir }}"
       register: __verify_debug_confdir
 
     - name: Verify | Debug | Show confdir status
       ansible.builtin.debug:
-        msg: "confdir /etc/chrony/conf.d exists: {{ __verify_debug_confdir.stat.exists }}"
+        msg: "confdir {{ __chrony_confdir }} exists: {{ __verify_debug_confdir.stat.exists }}"
 
     - name: Verify | Debug | Try chronyd config validation
       ansible.builtin.command:
@@ -237,6 +237,66 @@
           {{ __verify_config_result.stat.pw_name }}:{{ __verify_config_result.stat.gr_name }}
           {{ __verify_config_result.stat.mode }} (expected root:root 0644)
         success_msg: "Configuration file permissions verified (root:root 0644)"
+
+    - name: Verify | Assert default time sources and startup behavior
+      ansible.builtin.assert:
+        that:
+          - "'server 0.pool.ntp.org iburst' in __verify_debug_config.stdout_lines"
+          - "'minpoll' not in __verify_debug_config.stdout"
+          - "'initstepslew' not in __verify_debug_config.stdout"
+          - "'maxslewrate 1000.0' in __verify_debug_config.stdout_lines"
+
+    - name: Verify | Assert that smoothtime is not set on a host that serves no time
+      ansible.builtin.assert:
+        that:
+          - "'smoothtime' not in __verify_debug_config.stdout"
+
+    # Written out on purpose instead of using the variables of the role
+    - name: Verify | Assert leap second source of the distribution
+      vars:
+        __verify_uses_list: >-
+          {{ ansible_facts['distribution_major_version'] | int >= {'Debian': 13, 'Ubuntu': 26}[ansible_facts['distribution']] | default(999) }}
+      ansible.builtin.assert:
+        that:
+          - ('leapseclist /usr/share/zoneinfo/leap-seconds.list' in __verify_debug_config.stdout_lines) == __verify_uses_list
+          - ('leapsectz right/UTC' in __verify_debug_config.stdout_lines) == (not __verify_uses_list)
+          # The role must not install tzdata-legacy where the list is used
+          - __verify_debug_right_utc.stat.exists == (not __verify_uses_list)
+
+    - name: Verify | Assert configuration include directory of the distribution
+      ansible.builtin.assert:
+        that:
+          - >-
+            ('confdir ' + ('/etc/chrony.d' if ansible_facts['os_family'] == 'RedHat' else '/etc/chrony/conf.d'))
+            in __verify_debug_config.stdout_lines
+          - __verify_debug_confdir.stat.exists
+
+    - name: Verify | Load role defaults and argument specification
+      ansible.builtin.include_vars:
+        file: "{{ item.file }}"
+        name: "{{ item.name }}"
+      loop:
+        - {file: "../../defaults/main.yml", name: "__verify_defaults"}
+        - {file: "../../meta/argument_specs.yml", name: "__verify_specs"}
+
+    - name: Verify | Assert that argument specification and defaults contain the same variables
+      ansible.builtin.assert:
+        that:
+          - __verify_specs.argument_specs.main.options.keys() | sort == __verify_defaults.keys() | sort
+
+    - name: Verify | Assert that argument specification and defaults contain the same values
+      vars:
+        __verify_spec_default: >-
+          {{ dict(item.value.options.keys() | zip(item.value.options.values() | map(attribute='default')))
+             if 'options' in item.value else item.value.default }}
+      ansible.builtin.assert:
+        that:
+          - __verify_spec_default == __verify_defaults[item.key]
+        fail_msg: "{{ item.key }}: {{ __verify_spec_default }} != {{ __verify_defaults[item.key] }}"
+        quiet: true
+      loop: "{{ __verify_specs.argument_specs.main.options | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
 
     - name: Verify | Assert log directory ownership and mode
       ansible.builtin.assert:

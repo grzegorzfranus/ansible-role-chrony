@@ -13,12 +13,6 @@
 # Systemd unit name of the Chrony daemon on Debian/Ubuntu
 __chrony_service_name: "chrony"
 
-# Systemd unit name of the legacy NTP daemon, stopped during prerequisites
-__chrony_ntp_service_name: "ntp"
-
-# Systemd unit name of systemd-timesyncd, stopped during prerequisites
-__chrony_timesyncd_service_name: "systemd-timesyncd"
-
 # -----------------------------------------------------------------------------
 # File Paths and Permissions
 # -----------------------------------------------------------------------------
@@ -42,12 +36,12 @@ __chrony_binary_path: "/usr/sbin/chronyd"
 # Absolute path to the Chrony configuration include directory on Debian/Ubuntu
 __chrony_confdir_path: "/etc/chrony/conf.d"
 
-# Package providing leap-second aware 'right/' timezone data on this distribution.
-# Debian 13+ and Ubuntu 26.04+ split these zones out of the base tzdata package;
-# on older releases they ship with tzdata and no extra package is needed.
-# Valid values: package name string, or empty string when no extra package applies
-__chrony_tzdata_legacy_package: >-
-  {{ 'tzdata-legacy'
+# Leap second list of the tzdata package, used by the chrony package since Debian 13 and Ubuntu 26.04.
+# The 'leapseclist' directive needs chrony 4.6, so older releases use the 'right/' timezones, which
+# the chrony package of these releases depends on.
+# Valid values: absolute path string, or empty string to use chrony_leapsectz
+__chrony_leapseclist_path: >-
+  {{ '/usr/share/zoneinfo/leap-seconds.list'
      if (
        (ansible_facts['distribution'] == 'Debian' and
         ansible_facts['distribution_major_version'] | int >= 13) or

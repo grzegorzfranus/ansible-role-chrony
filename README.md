@@ -110,14 +110,37 @@ chrony_service_enabled: true
 
 # Network sources
 chrony_ntp_servers:
-  - "0.pool.ntp.org iburst minpoll 4 maxpoll 8"
-  - "1.pool.ntp.org iburst minpoll 4 maxpoll 8"
+  - "0.pool.ntp.org iburst"
+  - "1.pool.ntp.org iburst"
 
 # RTC settings
 chrony_rtc_settings:
   rtcsync_enable: true
 chrony_maxdistance: 3.0
 ```
+
+## ⬆️ Upgrading
+
+### From 3.x to 4.0
+
+Ubuntu 22.04 is not supported, and the role stops on releases older than the supported ones. Upgrade the host first or stay on 3.x.
+
+### From 4.x to 5.0
+
+Version 5.0 contains breaking changes. Check these points before you upgrade:
+
+| Change | What to do |
+|--------|------------|
+| `chrony_command_key_id` is removed, it never had an effect | Remove it from your variables |
+| `chrony_rtc_settings.rtcautotrim_interval` is now `rtcautotrim_threshold`, the value is a clock error in seconds | Rename the key, the role refuses the old name |
+| `chrony_ntp_servers` has no `minpoll 4 maxpoll 8` by default | Nothing. Remove these options from your own list too when it contains public servers, because they limit the request rate |
+| `initstepslew` is disabled by default | Nothing, `chrony_makestep` corrects the clock after the start |
+| An empty `chrony_client_settings.conf_dir` is the new default and means the directory of the distribution. On EL it is `/etc/chrony.d` instead of `/etc/chrony/conf.d` | On EL move your files, or set `conf_dir: "/etc/chrony/conf.d"` |
+| `chrony_leapsectz` accepts only `right/<timezone>` or an empty string | Replace `UTC` with `right/UTC` |
+| Debian 13 and Ubuntu 26.04 use the leap second list of `tzdata`. The role no longer installs `tzdata-legacy` | Nothing. You can remove `tzdata-legacy` when nothing else needs it |
+| `smoothtime` is set only on hosts that serve time | Nothing |
+| `hourly` rotation really runs every hour and refuses a `dateformat` without the hour | Add `%H` to `dateformat` and check `count`, for example 720 files for 30 days |
+| `ntpsec` and `openntpd` are stopped and disabled as well | Nothing |
 
 ## 📊 Variables
 
@@ -157,7 +180,6 @@ chrony_maxdistance: 3.0
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `chrony_command_key_id` | Key ID for NTP commands | `1` |
 | `chrony_default_access` | Default access policy (deny/allow) | `"deny"` |
 | `chrony_local_stratum_enable` | Enable local reference source to serve time even when unsynchronized | `false` |
 | `chrony_local_stratum` | Stratum level to report when serving time unsynchronized (1-15) | `10` |
@@ -168,8 +190,8 @@ chrony_maxdistance: 3.0
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `chrony_leapsectz` | Leap seconds timezone | `"right/UTC"` |
-| `chrony_leapsec_settings` | Leap second handling configuration dictionary (`mode`, `maxslewrate`, `smoothtime`) | *See defaults/main.yml* |
+| `chrony_leapsectz` | Leap second aware timezone (`right/<timezone>`) used as the source of leap seconds. Debian 13+ and Ubuntu 26.04+ use the list `/usr/share/zoneinfo/leap-seconds.list` instead. An empty string disables the leap second source | `"right/UTC"` |
+| `chrony_leapsec_settings` | Leap second handling configuration dictionary (`mode`, `maxslewrate`, `smoothtime`). `maxslewrate` always applies, `mode` needs a leap second source, `smoothtime` also needs a host that serves time | *See defaults/main.yml* |
 
 ### Logging Configuration
 
@@ -184,13 +206,13 @@ chrony_maxdistance: 3.0
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `chrony_logrotate_options` | Dictionary of logrotate settings (`archive_directory_path`, `frequency`, `count`, `missingok`, `compress`, `nocreate`, `copytruncate`, `dateext`, `dateformat`) | *See defaults/main.yml* |
+| `chrony_logrotate_options` | Dictionary of logrotate settings (`archive_directory_path`, `frequency`, `count`, `missingok`, `compress`, `nocreate`, `copytruncate`, `dateext`, `dateformat`). `frequency: "hourly"` needs `%H` in `dateformat` and switches `logrotate.timer` of the host to hourly runs with a systemd drop-in | *See defaults/main.yml* |
 
 ### Real-Time Clock (RTC) Settings
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `chrony_rtc_settings` | Dictionary of RTC settings (`rtcsync_enable`, `rtconutc_enable`, `rtcfile_enable`, `rtcfile_path`, `rtcautotrim_enable`, `rtcautotrim_interval`, `rtcdevice`). `rtcfile_enable` requires `rtcsync_enable: false` | *See defaults/main.yml* |
+| `chrony_rtc_settings` | Dictionary of RTC settings (`rtcsync_enable`, `rtconutc_enable`, `rtcfile_enable`, `rtcfile_path`, `rtcautotrim_enable`, `rtcautotrim_threshold`, `rtcdevice`). `rtcfile_enable` requires `rtcsync_enable: false` | *See defaults/main.yml* |
 
 ### Hardware Timestamping & Reference Clock
 
@@ -214,7 +236,7 @@ chrony_maxdistance: 3.0
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `chrony_client_settings` | NTP client options dictionary (`use_dhcp`, `dhcp_sourcedir`, `conf_dir`, `initstepslew`) | *See defaults/main.yml* |
+| `chrony_client_settings` | NTP client options dictionary (`use_dhcp`, `dhcp_sourcedir`, `conf_dir`, `initstepslew`). An empty `conf_dir` uses `/etc/chrony/conf.d`, or `/etc/chrony.d` on EL. `initstepslew` is deprecated by chrony, use `chrony_makestep` | *See defaults/main.yml* |
 
 ## 📌 Role Properties
 
@@ -394,6 +416,7 @@ ansible-role-chrony/
 │   ├── logrotate/
 │   │   └── chrony.j2        # Logrotate configuration template
 │   └── systemd/
+│       ├── logrotate-timer.conf.j2 # Hourly schedule drop-in for logrotate.timer
 │       └── override.conf.j2 # Systemd ReadWritePaths drop-in template
 └── vars/
     ├── main.yml             # Internal variables
@@ -508,14 +531,6 @@ Automated via [Release Please](https://github.com/googleapis/release-please). Re
         chrony_auth_settings:
           enable: true
           selectmode: "require"
-        # initstepslew queries servers without authentication
-        chrony_client_settings:
-          use_dhcp: false
-          dhcp_sourcedir: "/run/chrony-dhcp"
-          conf_dir: "/etc/chrony/conf.d"
-          initstepslew:
-            threshold: 30
-            enable: false
 ```
 
 ### Full Feature Production Setup
@@ -531,8 +546,8 @@ Automated via [Release Please](https://github.com/googleapis/release-please). Re
         chrony_service_enabled: true
         chrony_ntp_source_mode: "pool"
         chrony_ntp_servers:
-          - "0.pool.ntp.org iburst minpoll 4 maxpoll 8"
-          - "1.pool.ntp.org iburst minpoll 4 maxpoll 8"
+          - "0.pool.ntp.org iburst"
+          - "1.pool.ntp.org iburst"
         chrony_log_enable: true
         chrony_configure_logrotate: true
 ```
