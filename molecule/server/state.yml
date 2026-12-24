@@ -1,0 +1,18 @@
+---
+- name: State | Read chronyd process
+  ansible.builtin.command:
+    cmd: "systemctl show {{ __chrony_service_name }} --property=MainPID,ActiveState"
+  register: __verify_process
+  changed_when: false
+
+- name: State | Read time sources of chronyd
+  ansible.builtin.command:
+    cmd: "chronyc -c -n sources"
+  register: __verify_sources
+  changed_when: false
+
+- name: State | Read time source file
+  ansible.builtin.stat:
+    path: "{{ chrony_sourcedir_path }}/ansible.sources"
+    checksum_algorithm: sha256
+  register: __verify_sources_file

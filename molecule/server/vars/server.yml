@@ -1,0 +1,16 @@
+---
+# Isolated time server: no NTP server, only a local reference and a reference clock without data
+chrony_ntp_servers: []
+chrony_refclocks:
+  - driver: "SHM"
+    parameter: "0"
+    options: "refid GPS precision 1e-1 noselect"
+chrony_local_stratum_enable: true
+chrony_local_stratum: 8
+chrony_ntp_clients: ["allow 0.0.0.0/0"]
+chrony_bind_addresses: ["0.0.0.0"]
+chrony_port: 1123
+chrony_ratelimit: "interval 1 burst 16"
+chrony_maxchange: "1000 1 2"
+chrony_extra_config: |
+  cmdratelimit interval 3

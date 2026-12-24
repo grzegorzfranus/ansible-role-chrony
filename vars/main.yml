@@ -43,6 +43,21 @@ __chrony_conflicting_services:
 # Directory for extra configuration files, taken from the distribution when the user does not set it
 __chrony_confdir: "{{ chrony_client_settings.conf_dir | default(__chrony_confdir_path, true) }}"
 
+# File with the time sources of the role, used when chrony_sourcedir_enable is true
+__chrony_sources_file_path: "{{ chrony_sourcedir_path }}/ansible.sources"
+
+# Configured time sources that use NTS or a symmetric key
+__chrony_authenticated_sources: >-
+  {{ (chrony_sources | selectattr('nts', 'defined') | selectattr('nts') | list
+      + chrony_sources | selectattr('key', 'defined') | list
+      + chrony_sources | selectattr('options', 'defined') | map(attribute='options')
+        | map('regex_replace', '^', ' ') | select('search', __chrony_auth_option_regex) | list)
+     if chrony_sources | length > 0
+     else chrony_ntp_servers | select('search', __chrony_auth_option_regex) | list }}
+
+# Options that authenticate a time source
+__chrony_auth_option_regex: '\s(nts|key\s+[0-9]+)(\s|$)'
+
 # File that provides leap seconds: the list of the tzdata package or a leap second aware timezone
 __chrony_leap_source_path: >-
   {{ __chrony_leapseclist_path | default('/usr/share/zoneinfo/' + chrony_leapsectz, true) }}

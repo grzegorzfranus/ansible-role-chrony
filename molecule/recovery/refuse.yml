@@ -9,6 +9,8 @@
         name: "{{ playbook_dir }}/../.."
       vars:
         chrony_ntp_servers: "{{ refuse_case.vars.servers | default(__verify_defaults.chrony_ntp_servers) }}"
+        chrony_sources: "{{ refuse_case.vars.sources | default([]) }}"
+        chrony_refclocks: "{{ refuse_case.vars.refclocks | default([]) }}"
         chrony_auth_settings: "{{ refuse_case.vars.auth | default(__verify_defaults.chrony_auth_settings) }}"
         chrony_client_settings: "{{ refuse_case.vars.client | default(__verify_defaults.chrony_client_settings) }}"
         chrony_local_stratum_enable: "{{ refuse_case.vars.stratum is defined }}"
@@ -28,7 +30,10 @@
     - name: Refuse | Record why the role refused the input
       ansible.builtin.set_fact:
         __verify_refused: true
-        __verify_refuse_message: "{{ ansible_failed_result.msg | default('') }}"
+        # The message of a task with a loop is in the results of the items
+        __verify_refuse_message: >-
+          {{ ([ansible_failed_result.msg | default('')]
+              + ansible_failed_result.results | default([]) | map(attribute='msg', default='')) | join(' ') }}
 
 - name: Refuse | Read state after the refused run
   ansible.builtin.include_tasks: state.yml

@@ -1,0 +1,19 @@
+---
+- name: molecule | Converge time server
+  hosts: time_servers
+  vars_files: ["vars/server.yml"]
+
+  tasks:
+    - name: Converge | Execute chrony role on the server
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../.."
+
+- name: molecule | Converge time client
+  hosts: time_clients
+  vars_files: ["vars/client.yml"]
+
+  tasks:
+    # Waits for the synchronization, because chrony_run_test is enabled
+    - name: Converge | Execute chrony role on the client
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../.."

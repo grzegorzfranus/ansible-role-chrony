@@ -87,6 +87,22 @@
           message: "The oldest supported release is 9999"
           vars:
             minimum: {Ubuntu: "9999", Debian: "9999", RedHat: "9999"}
+        - name: "no time source"
+          message: "The host has no time source"
+          vars:
+            servers: []
+        - name: "a source with both NTS and a key"
+          message: "'nts' and 'key' exclude each other"
+          vars:
+            sources: [{address: "192.0.2.1", nts: true, key: 1}]
+        - name: "a peer with NTS"
+          message: "a peer cannot use 'nts'"
+          vars:
+            sources: [{address: "192.0.2.1", type: "peer", nts: true}]
+        - name: "a reference clock without a device path"
+          message: "Invalid reference clock"
+          vars:
+            refclocks: [{driver: "PPS", parameter: "pps0"}]
         - name: "a timezone without leap seconds"
           message: "Must be a leap second aware timezone"
           vars:

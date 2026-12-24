@@ -5,14 +5,11 @@
 # Managed by Ansible - do not edit manually.
 
 # NTP Server/Pool Configuration
-{% if chrony_ntp_source_mode is defined and chrony_ntp_source_mode == "pool" %}
-{% for server in chrony_ntp_servers %}
-pool {{ server }}
-{% endfor %}
-{% endif %}{% if chrony_ntp_source_mode is defined and chrony_ntp_source_mode == "server" %}
-{% for server in chrony_ntp_servers %}
-server {{ server }}
-{% endfor %}
+{% if chrony_sourcedir_enable | bool %}
+# Changes in this directory are applied by 'chronyc reload sources'
+sourcedir {{ chrony_sourcedir_path }}
+{% else %}
+{% include 'sources.j2' %}
 {% endif %}
 
 # System Clock Management
@@ -21,6 +18,11 @@ driftfile {{ __chrony_driftfile_path }}
 
 # Correct system clock offset if it exceeds threshold (limit to first N updates)
 makestep {{ chrony_makestep }}
+{% if chrony_maxchange | length > 0 %}
+
+# Largest accepted clock change
+maxchange {{ chrony_maxchange }}
+{% endif %}
 
 # Minimum number of sources required for synchronization
 minsources {{ chrony_num_minsources }}
@@ -44,6 +46,9 @@ ntsdumpdir {{ chrony_ntsdumpdir }}
 bindcmdaddress {{ addr }}
 {% endfor %}
 {% endif %}
+{% if chrony_cmdport != 323 %}
+cmdport {{ chrony_cmdport }}
+{% endif %}
 
 # Network access policies
 {{ chrony_default_access }} all
@@ -56,7 +61,7 @@ bindcmdaddress {{ addr }}
 {% endif %}{% if chrony_local_stratum_enable | default(false) | bool %}
 
 # Local reference source (only if acting as isolated master NTP server)
-local stratum {{ chrony_local_stratum | default(10) }}
+local stratum {{ chrony_local_stratum | default(10) }}{{ ' orphan' if chrony_local_stratum_orphan | bool else '' }}
 {% endif %}{% if chrony_auth_settings.enable | bool %}
 
 # Enable NTP authentication
@@ -65,6 +70,22 @@ authselectmode {{ chrony_auth_settings.selectmode }}
 
 # Disable listening port for client-only nodes (security hardening)
 port 0
+{% elif chrony_port != 123 %}
+
+# Port on which NTP requests are served
+port {{ chrony_port }}
+{% endif %}
+{% if chrony_bind_addresses | length > 0 %}
+
+# Addresses on which NTP requests are served
+{% for addr in chrony_bind_addresses %}
+bindaddress {{ addr }}
+{% endfor %}
+{% endif %}
+{% if chrony_ratelimit | length > 0 %}
+
+# Limit the response rate for NTP clients
+ratelimit {{ chrony_ratelimit }}
 {% endif %}
 
 # Maximum rate at which the clock is slewed (in ppm)
@@ -117,17 +138,23 @@ rtcfile {{ chrony_rtc_settings.rtcfile_path | default('/var/lib/chrony/rtc') }}
 # Automatic RTC trimming
 rtcautotrim {{ chrony_rtc_settings.rtcautotrim_threshold | default(30) }}
 {% endif %}{% endif %}
-{% if chrony_hardware_settings.enable_hw_timestamp | default(false) | bool or chrony_hardware_settings.refclock_enable | default(false) | bool %}
+{% if chrony_hardware_settings.enable_hw_timestamp | default(false) | bool or chrony_hardware_settings.refclock_enable | default(false) | bool or chrony_refclocks | length > 0 %}
 
 # Hardware Timestamping & Reference Clock
 {% if chrony_hardware_settings.enable_hw_timestamp | default(false) | bool %}
 # Enable hardware timestamping on selected interfaces
-hwtimestamp {{ chrony_hardware_settings.hw_timestamp_interfaces | default('*') }}
+{% for interface in [chrony_hardware_settings.hw_timestamp_interfaces | default('*')] | flatten %}
+hwtimestamp {{ interface }}
+{% endfor %}
 {% endif %}
 {% if chrony_hardware_settings.refclock_enable | default(false) | bool %}
 # Reference clock configuration (e.g. PPS device)
 refclock PPS {{ chrony_hardware_settings.refclock_pps }} refid PPS precision {{ chrony_hardware_settings.refclock_precision }}
-{% endif %}{% endif %}
+{% endif %}
+{% for refclock in chrony_refclocks %}
+refclock {{ refclock.driver }} {{ refclock.parameter }}{{ ' ' + refclock.options if refclock.options | default('') | length > 0 else '' }}
+{% endfor %}
+{% endif %}
 
 # System Performance
 # Directory for storing clock state dumps
@@ -149,5 +176,10 @@ confdir {{ __chrony_confdir }}
 {% if chrony_client_settings.initstepslew.enable | bool %}
 
 # Enable rapid synchronization at startup
-initstepslew {{ chrony_client_settings.initstepslew.threshold }} {{ chrony_ntp_servers | map('regex_replace', ' .*', '') | join(' ') }}
+initstepslew {{ chrony_client_settings.initstepslew.threshold }} {{ (chrony_sources | map(attribute='address') if chrony_sources | length > 0 else chrony_ntp_servers | map('regex_replace', ' .*', '')) | join(' ') }}
+{% endif %}
+{% if chrony_extra_config | trim | length > 0 %}
+
+# Additional configuration
+{{ chrony_extra_config | trim }}
 {% endif %}

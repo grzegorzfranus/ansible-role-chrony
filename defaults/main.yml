@@ -57,6 +57,22 @@ chrony_bind_cmd_addresses:
   - "127.0.0.1"
   - "::1"
 
+# Local addresses on which NTP requests are served (empty list means all addresses)
+# Valid values: list with at most one IPv4 and one IPv6 address
+chrony_bind_addresses: []
+
+# UDP port on which NTP requests are served (chrony_port_disabled takes precedence)
+# Valid values: integer between 1 and 65535
+chrony_port: 123
+
+# UDP port of the command interface (0 disables it, chronyc then works only for root on the host itself)
+# Valid values: integer between 0 and 65535
+chrony_cmdport: 323
+
+# Additional chrony.conf content for directives without their own variable
+# Valid values: multi-line string, one directive per line
+chrony_extra_config: ""
+
 # Run time synchronization verification after configuration
 # Valid values: true, false
 chrony_run_test: false
@@ -79,6 +95,25 @@ chrony_ntp_servers:
   - "2.pool.ntp.org iburst"
   - "3.pool.ntp.org iburst"
 
+# List of time sources of mixed types. Replaces chrony_ntp_source_mode and chrony_ntp_servers when it is not empty
+# Valid values: list of dictionaries with keys address (str, required), type (server, pool or peer, default server),
+#   options (str), nts (bool), key (int, ID from the key file)
+chrony_sources: []
+
+# List of reference clocks (GPS receivers, PTP hardware clocks, PPS signals)
+# Valid values: list of dictionaries with keys driver (PPS, PHC, SOCK or SHM), parameter (str), options (str)
+chrony_refclocks: []
+
+# Read time sources from a directory. The role then keeps its own sources in this directory too
+# and applies their changes without a restart of chronyd
+# NOTE: chronyd reads every '*.sources' file, on Ubuntu 26.04 also the NTS servers of the chrony package
+# Valid values: true, false
+chrony_sourcedir_enable: false
+
+# Directory with time sources, used when chrony_sourcedir_enable is true
+# Valid values: absolute path string (on Debian and Ubuntu below /etc/chrony because of AppArmor)
+chrony_sourcedir_path: "/etc/chrony/sources.d"
+
 # Maximum root distance to allow clock synchronization (seconds)
 # Valid values: float in seconds, greater than 0 and up to 16.0
 chrony_maxdistance: 3.0
@@ -99,6 +134,10 @@ chrony_maxupdateskew: 100.0
 # Valid values: space-separated string '<threshold> <limit>' (e.g. '1.0 3')
 chrony_makestep: "1.0 3"
 
+# Largest accepted clock change. chronyd ignores or exits on larger ones (empty string disables the check)
+# Valid values: space-separated string '<offset> <start> <ignore>' (e.g. '1000 1 2') or empty string
+chrony_maxchange: ""
+
 # NOTE: driftfile and keyfile paths are set per-OS in vars/{os_family}.yml
 # as internal variables: __chrony_driftfile_path, __chrony_keyfile_path
 
@@ -118,6 +157,15 @@ chrony_local_stratum_enable: false
 # Stratum level to report when operating locally unsynchronized
 # Valid values: integer between 1 and 15
 chrony_local_stratum: 10
+
+# Let several servers with a local reference agree on one of them (orphan mode)
+# NOTE: since chrony 4.7 the local reference becomes active only after 5 minutes without another source
+# Valid values: true, false
+chrony_local_stratum_orphan: false
+
+# Limit the response rate for NTP clients (empty string disables the limit)
+# Valid values: options of the ratelimit directive (e.g. 'interval 1 burst 16') or empty string
+chrony_ratelimit: ""
 
 # List of NTP clients allowed or denied access to this server
 # Valid values: list of strings formatted as 'allow <net>' or 'deny <net>'
@@ -214,7 +262,7 @@ chrony_rtc_settings:
 # Advanced hardware NIC timestamping and PPS options
 
 # Hardware NIC timestamping and reference clock (PPS) settings
-# Valid values: dictionary with keys enable_hw_timestamp (bool), hw_timestamp_interfaces (str),
+# Valid values: dictionary with keys enable_hw_timestamp (bool), hw_timestamp_interfaces (str or list of str),
 #   refclock_enable (bool), refclock_pps (str), refclock_precision (str)
 chrony_hardware_settings:
   enable_hw_timestamp: false

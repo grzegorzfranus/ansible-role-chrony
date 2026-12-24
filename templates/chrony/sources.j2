@@ -1,0 +1,11 @@
+{# Shared by chrony.conf.j2 and ansible.sources.j2, which contain the header of the file #}
+{% for source in chrony_sources %}
+{{ source.type | default('server') }} {{ source.address }}
+{%- if source.options | default('') | length > 0 %} {{ source.options }}{% endif %}
+{%- if source.nts | default(false) | bool %} nts{% endif %}
+{%- if source.key is defined %} key {{ source.key }}{% endif +%}
+{% else %}
+{% for server in chrony_ntp_servers %}
+{{ chrony_ntp_source_mode }} {{ server }}
+{% endfor %}
+{% endfor %}

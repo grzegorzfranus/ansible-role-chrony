@@ -288,7 +288,7 @@
       vars:
         __verify_spec_default: >-
           {{ dict(item.value.options.keys() | zip(item.value.options.values() | map(attribute='default')))
-             if 'options' in item.value else item.value.default }}
+             if item.value.type == 'dict' else item.value.default }}
       ansible.builtin.assert:
         that:
           - __verify_spec_default == __verify_defaults[item.key]
