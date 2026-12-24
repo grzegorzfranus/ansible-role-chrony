@@ -16,6 +16,16 @@
     owner: root
     group: root
 
+- name: Chrony | configure | Ensure time source directory exists
+  become: true
+  ansible.builtin.file:
+    path: "{{ chrony_sourcedir_path }}"
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+  when: chrony_sourcedir_enable | bool
+
 - name: Chrony | configure | Ensure log directory exists
   become: true
   ansible.builtin.file:
@@ -89,6 +99,19 @@
 
 - name: Chrony | configure | Deploy and validate Chrony configuration
   block:
+    - name: Chrony | configure | Deploy time sources
+      become: true
+      ansible.builtin.template:
+        src: "chrony/ansible.sources.j2"
+        dest: "{{ __chrony_sources_file_path }}"
+        mode: "0644"
+        owner: root
+        group: root
+        backup: true
+      register: __chrony_sources_deploy
+      when: chrony_sourcedir_enable | bool
+      notify: reload chrony sources
+
     # Justification: 'validate:' is omitted because the AppArmor profile shipped with chrony on
     # Debian and Ubuntu lets chronyd read its configuration only from /etc/chrony, never from
     # Ansible's temporary directory. The deployed file is validated by the next task instead.
@@ -117,7 +140,43 @@
       register: __chrony_config_validation
       changed_when: false
       when: not ansible_check_mode
+
+    # 'chronyd -p' does not read the files in 'sourcedir', and chronyd only logs their errors.
+    # The syntax is the same as in the configuration file, so the file is validated on its own.
+    - name: Chrony | configure | Validate time sources
+      become: true
+      ansible.builtin.command:
+        argv:
+          - "{{ __chrony_binary_path }}"
+          - "-p"
+          - "-f"
+          - "{{ __chrony_sources_file_path }}"
+      register: __chrony_sources_validation
+      changed_when: false
+      when:
+        - chrony_sourcedir_enable | bool
+        - not ansible_check_mode
   rescue:
+    - name: Chrony | configure | Restore previous time sources
+      become: true
+      ansible.builtin.copy:
+        src: "{{ __chrony_sources_deploy.backup_file }}"
+        dest: "{{ __chrony_sources_file_path }}"
+        remote_src: true
+        mode: "0644"
+        owner: root
+        group: root
+      when: __chrony_sources_deploy.backup_file is defined
+
+    - name: Chrony | configure | Remove new time sources
+      become: true
+      ansible.builtin.file:
+        path: "{{ __chrony_sources_file_path }}"
+        state: absent
+      when:
+        - __chrony_sources_deploy is changed
+        - __chrony_sources_deploy.backup_file is not defined
+
     - name: Chrony | configure | Restore previous Chrony configuration file
       become: true
       ansible.builtin.copy:
@@ -133,8 +192,18 @@
       ansible.builtin.fail:
         msg: >-
           Chrony configuration was not applied and the service was not restarted.
-          {{ 'The previous configuration file was restored.' if __chrony_config_deploy.backup_file is defined else '' }}
+          {{ 'The previous configuration file was restored.'
+             if __chrony_config_deploy.backup_file is defined or __chrony_sources_deploy.backup_file is defined else '' }}
+          {{ __chrony_sources_validation.stderr | default('', true) }}
           {{ __chrony_config_validation.stderr | default(ansible_failed_result.msg | default(''), true) }}
+
+# Only after the validated configuration no longer reads the directory
+- name: Chrony | configure | Remove time sources that are not used
+  become: true
+  ansible.builtin.file:
+    path: "{{ __chrony_sources_file_path }}"
+    state: absent
+  when: not (chrony_sourcedir_enable | bool)
 
 - name: Chrony | configure | Enable and start Chrony service
   become: true

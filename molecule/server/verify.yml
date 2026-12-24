@@ -1,0 +1,189 @@
+---
+- name: molecule | Verify the time client
+  hosts: time_clients
+  vars_files: ["vars/client.yml"]
+
+  tasks:
+    - name: Verify | Load OS specific variables
+      ansible.builtin.include_vars:
+        file: "../../vars/{{ ansible_facts['os_family'] | lower }}.yml"
+
+    - name: Verify | Read state of the client
+      ansible.builtin.include_tasks: state.yml
+
+    # CSV fields: mode, state ('*' is the selected source), address, stratum
+    - name: Verify | Assert that the client is synchronized to the server
+      ansible.builtin.assert:
+        that:
+          - __verify_sources.stdout_lines | length == 1
+          - __verify_sources.stdout is match('^\^,\*,[^,]+,8,')
+
+    - name: Verify | Read configuration of the client
+      ansible.builtin.command:
+        cmd: "cat {{ __chrony_config_path }}"
+      register: __verify_config
+      changed_when: false
+
+    - name: Verify | Assert that the sources are only in the source directory
+      ansible.builtin.assert:
+        that:
+          - "'sourcedir /etc/chrony/molecule.d' in __verify_config.stdout_lines"
+          - "'cmdport 0' in __verify_config.stdout_lines"
+          - __verify_config.stdout is not search('(?m)^(server|pool|peer) ')
+
+- name: molecule | Verify the time server
+  hosts: time_servers
+
+  tasks:
+    # CSV fields: address, NTP requests
+    - name: Verify | Read clients of the server
+      ansible.builtin.command:
+        cmd: "chronyc -c -n clients"
+      register: __verify_clients
+      changed_when: false
+
+    - name: Verify | Assert that the server answers NTP requests
+      ansible.builtin.assert:
+        that:
+          - __verify_clients.stdout is search('(?m)^[0-9.]+,[1-9]')
+
+    - name: Verify | Read reference clocks of the server
+      ansible.builtin.command:
+        cmd: "chronyc -c -n sources"
+      register: __verify_refclocks
+      changed_when: false
+
+    - name: Verify | Assert that the server uses the reference clock
+      ansible.builtin.assert:
+        that:
+          - __verify_refclocks.stdout is match('^#,.,GPS,')
+
+- name: molecule | Verify changes of the time sources
+  hosts: time_clients
+  vars_files: ["vars/client.yml"]
+
+  tasks:
+    - name: Verify | Read state before the change
+      ansible.builtin.include_tasks: state.yml
+
+    - name: Verify | Keep the process for comparison
+      ansible.builtin.set_fact:
+        __verify_process_before: "{{ __verify_process.stdout_lines | sort }}"
+
+    - name: Verify | Add a time source
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../.."
+      vars:
+        chrony_sources: &two_sources
+          - address: "{{ groups['time_servers'][0] }}"
+            options: "iburst port 1123 minpoll 2 maxpoll 4"
+          - address: "192.0.2.10"
+
+    - name: Verify | Apply pending changes
+      ansible.builtin.meta: flush_handlers
+
+    - name: Verify | Read state after the change
+      ansible.builtin.include_tasks: state.yml
+
+    - name: Verify | Assert that chronyd uses the new source without a restart
+      ansible.builtin.assert:
+        that:
+          - __verify_sources.stdout_lines | length == 2
+          - __verify_process.stdout_lines | sort == __verify_process_before
+
+    - name: Verify | Keep the time source file for comparison
+      ansible.builtin.set_fact:
+        __verify_checksum_before: "{{ __verify_sources_file.stat.checksum }}"
+
+    - name: Verify | Refuse an invalid time source
+      block:
+        - name: Verify | Execute chrony role with an invalid time source
+          ansible.builtin.include_role:
+            name: "{{ playbook_dir }}/../.."
+          vars:
+            chrony_sources: [{address: "192.0.2.1", options: "bogusoption"}]
+
+        - name: Verify | Record that the role accepted the time source
+          ansible.builtin.set_fact:
+            __verify_refuse_message: "accepted"
+      rescue:
+        - name: Verify | Record why the role refused the time source
+          ansible.builtin.set_fact:
+            __verify_refuse_message: "{{ ansible_failed_result.msg | default('') }}"
+
+    - name: Verify | Read state after the refused change
+      ansible.builtin.include_tasks: state.yml
+
+    - name: Verify | Assert that the previous time sources are back
+      ansible.builtin.assert:
+        that:
+          - "'The previous configuration file was restored.' in __verify_refuse_message"
+          - __verify_sources_file.stat.checksum == __verify_checksum_before
+          - __verify_process.stdout_lines | sort == __verify_process_before
+
+    - name: Verify | Stop using the source directory
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../.."
+      vars:
+        chrony_sourcedir_enable: false
+        chrony_sources: *two_sources
+
+    - name: Verify | Apply pending changes of the configuration
+      ansible.builtin.meta: flush_handlers
+
+    - name: Verify | Read state without the source directory
+      ansible.builtin.include_tasks: state.yml
+
+    - name: Verify | Assert that the sources moved to the configuration file
+      ansible.builtin.assert:
+        that:
+          - not __verify_sources_file.stat.exists
+          - __verify_sources.stdout_lines | length == 2
+
+# After the tests of the client, because a server in orphan mode serves no time at first
+- name: molecule | Verify orphan mode
+  hosts: time_servers
+  vars_files: ["vars/server.yml"]
+
+  tasks:
+    # The role validates the configuration with chronyd. The mode itself is not tested,
+    # because it needs several servers and up to 5 minutes to become active
+    - name: Verify | Enable orphan mode
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../.."
+      vars:
+        chrony_local_stratum_orphan: true
+
+    - name: Verify | Search orphan mode in the configuration
+      ansible.builtin.command:
+        cmd: "grep -rhx 'local stratum 8 orphan' /etc/chrony /etc/chrony.conf --include=chrony.conf"
+      register: __verify_orphan
+      changed_when: false
+      failed_when: __verify_orphan.stdout != 'local stratum 8 orphan'
+
+# The invalid host is not the first one on purpose: validating only one host would miss it
+- name: molecule | Verify that every host is validated
+  hosts: time_servers:time_clients
+
+  tasks:
+    - name: Verify | Validate one valid and one invalid host
+      block:
+        - name: Verify | Execute the validation of the role
+          ansible.builtin.include_role:
+            name: "{{ playbook_dir }}/../.."
+          vars:
+            chrony_role_action: "prerequisites"
+            chrony_num_minsources: "{{ 99 if inventory_hostname in groups['time_clients'] else 1 }}"
+
+        - name: Verify | Record that the role accepted the host
+          ansible.builtin.set_fact:
+            __verify_host_refused: false
+      rescue:
+        - name: Verify | Record that the role refused the host
+          ansible.builtin.set_fact:
+            __verify_host_refused: true
+
+    - name: Verify | Assert that only the invalid host is refused
+      ansible.builtin.assert:
+        that:
+          - __verify_host_refused == (inventory_hostname in groups['time_clients'])

@@ -1,0 +1,11 @@
+---
+# Client of the time server. The sources are in a directory of their own, because the default
+# directory contains public servers of the distribution on Ubuntu 26.04
+chrony_sources:
+  - address: "{{ groups['time_servers'][0] }}"
+    options: "iburst port 1123 minpoll 2 maxpoll 4"
+chrony_sourcedir_enable: true
+chrony_sourcedir_path: "/etc/chrony/molecule.d"
+chrony_port_disabled: true
+chrony_cmdport: 0
+chrony_run_test: true

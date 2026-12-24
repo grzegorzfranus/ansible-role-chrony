@@ -182,7 +182,7 @@ jobs:
     uses: grzegorzfranus/github-workflows/.github/workflows/ansible-ci.yml@main
     with:
       molecule-distros: '["ubuntu2604", "ubuntu2404", "debian13", "debian12", "rockylinux10", "rockylinux9"]'
-      molecule-scenarios: '["default", "logging", "recovery"]'
+      molecule-scenarios: '["default", "logging", "recovery", "server"]'
 
   # ================================================================
   # 4. MERGE CHECK — Caller-level gate for branch protection

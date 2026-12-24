@@ -15,9 +15,10 @@ This Ansible role installs and configures Chrony, a versatile implementation of 
 - 📊 **Comprehensive Logging**: Detailed logging with rotation and archival
 - 🧪 **Time Verification**: Built-in accuracy testing and validation
 - 🌐 **Flexible Topology**: Support for both client, server, and hybrid configurations
+- 🛰️ **Any Time Source**: NTP servers, pools and peers in one list, NTS, and reference clocks (PPS, PHC, SOCK, SHM)
 - 🔄 **Automatic Updates**: Package upgrade capabilities with service management
 - 📝 **Safe Configuration Deployment**: Every configuration is backed up, validated with `chronyd -p` and rolled back when invalid
-- 🧪 **Container Testing**: Molecule scenarios (`default`, `logging`, `recovery`) validated across 6 distributions in CI
+- 🧪 **Container Testing**: Molecule scenarios (`default`, `logging`, `recovery`, `server`) validated across 6 distributions in CI
 
 ## 🎯 Architecture
 
@@ -162,6 +163,10 @@ Version 5.0 contains breaking changes. Check these points before you upgrade:
 | `chrony_port_disabled` | Disable NTP listening port (UDP 123) for client-only nodes | `false` |
 | `chrony_bind_cmd_address_enable` | Restrict command socket binding to specific loopback addresses | `true` |
 | `chrony_bind_cmd_addresses` | List of loopback addresses to bind the command interface to | `["127.0.0.1", "::1"]` |
+| `chrony_bind_addresses` | Local addresses on which NTP requests are served (at most one IPv4 and one IPv6 address, empty means all) | `[]` |
+| `chrony_port` | UDP port on which NTP requests are served (`chrony_port_disabled` takes precedence) | `123` |
+| `chrony_cmdport` | UDP port of the command interface. `0` disables it, `chronyc` then works only for root on the host itself | `323` |
+| `chrony_extra_config` | Additional `chrony.conf` content for directives without their own variable | `""` |
 | `chrony_run_test` | Wait for time synchronization after configuration and fail when it is not reached (never steps the clock) | `false` |
 
 ### System Clock Management
@@ -170,11 +175,21 @@ Version 5.0 contains breaking changes. Check these points before you upgrade:
 |----------|-------------|---------|
 | `chrony_ntp_source_mode` | Define how this host should operate (Options: `pool`, `server`) | `"server"` |
 | `chrony_ntp_servers` | List of NTP servers to sync with (with options like iburst, minpoll, maxpoll) | *See defaults/main.yml* |
+| `chrony_sources` | List of time sources of mixed types: `address` (required), `type` (`server`, `pool`, `peer`), `options`, `nts`, `key`. Replaces `chrony_ntp_source_mode` and `chrony_ntp_servers` when it is not empty | `[]` |
+| `chrony_refclocks` | List of reference clocks: `driver` (`PPS`, `PHC`, `SOCK`, `SHM`), `parameter` (device, socket or segment), `options` | `[]` |
+| `chrony_sourcedir_enable` | Read time sources from `chrony_sourcedir_path`. The role keeps its own sources there too (`ansible.sources`) and applies their changes with `chronyc reload sources` instead of a restart | `false` |
+| `chrony_sourcedir_path` | Directory with `*.sources` files. On Debian and Ubuntu it must be below `/etc/chrony` because of AppArmor | `"/etc/chrony/sources.d"` |
 | `chrony_maxdistance` | Maximum allowed root distance in seconds | `3.0` |
 | `chrony_ntsdumpdir` | Directory for storing NTS cookies and keys | `"/var/lib/chrony"` |
 | `chrony_num_minsources` | Minimum number of sources required for synchronization | `1` |
 | `chrony_maxupdateskew` | Maximum allowed skew for updates (in ppm) | `100.0` |
 | `chrony_makestep` | Step clock if offset is larger than threshold (format: `"<threshold> <limit>"`, e.g. `'1.0 3'`, negative limit `'1.0 -1'` steps on every measurement) | `"1.0 3"` |
+| `chrony_maxchange` | Largest accepted clock change (format: `"<offset> <start> <ignore>"`, e.g. `'1000 1 2'`), chronyd exits after more large changes than `<ignore>`. Empty disables the check | `""` |
+
+> [!NOTE]
+> With `chrony_sourcedir_enable: true` chronyd reads every `*.sources` file in the directory. On Ubuntu 26.04 the default
+> directory contains the NTS servers of the chrony package, so the host uses them next to your own sources.
+> Set another `chrony_sourcedir_path` when you do not want them.
 
 ### Security Settings
 
@@ -183,6 +198,8 @@ Version 5.0 contains breaking changes. Check these points before you upgrade:
 | `chrony_default_access` | Default access policy (deny/allow) | `"deny"` |
 | `chrony_local_stratum_enable` | Enable local reference source to serve time even when unsynchronized | `false` |
 | `chrony_local_stratum` | Stratum level to report when serving time unsynchronized (1-15) | `10` |
+| `chrony_local_stratum_orphan` | Let several servers with a local reference agree on one of them. Since chrony 4.7 the local reference becomes active only after 5 minutes without another source | `false` |
+| `chrony_ratelimit` | Limit the response rate for NTP clients (options of the `ratelimit` directive, e.g. `"interval 1 burst 16"`). Empty disables the limit | `""` |
 | `chrony_auth_settings` | Authentication settings dictionary (`enable`, `selectmode`: `require`, `prefer`, `mix`, `ignore`). `require` needs a source with `nts` or `key <id>` and `initstepslew` disabled | *See defaults/main.yml* |
 | `chrony_ntp_clients` | List of allowed NTP clients | `[]` |
 
@@ -218,7 +235,7 @@ Version 5.0 contains breaking changes. Check these points before you upgrade:
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `chrony_hardware_settings` | Hardware timestamping and reference clock dictionary (`enable_hw_timestamp`, `hw_timestamp_interfaces`, `refclock_enable`, `refclock_pps`, `refclock_precision`) | *See defaults/main.yml* |
+| `chrony_hardware_settings` | Hardware timestamping and reference clock dictionary (`enable_hw_timestamp`, `hw_timestamp_interfaces` as one interface or a list, `refclock_enable`, `refclock_pps`, `refclock_precision`) | *See defaults/main.yml* |
 
 ### System Settings
 
@@ -394,12 +411,19 @@ ansible-role-chrony/
 │   │   ├── molecule.yml
 │   │   ├── prepare.yml
 │   │   └── verify.yml
-│   └── recovery/            # Broken host repair and invalid input scenario
+│   ├── recovery/            # Broken host repair and invalid input scenario
+│   │   ├── converge.yml
+│   │   ├── molecule.yml
+│   │   ├── prepare.yml
+│   │   ├── refuse.yml
+│   │   ├── state.yml
+│   │   └── verify.yml
+│   └── server/              # Time server and client in two containers
 │       ├── converge.yml
 │       ├── molecule.yml
 │       ├── prepare.yml
-│       ├── refuse.yml
 │       ├── state.yml
+│       ├── vars/
 │       └── verify.yml
 ├── tasks/
 │   ├── main.yml             # Main task orchestration
@@ -412,7 +436,9 @@ ansible-role-chrony/
 │   └── test.yml             # Validation and time check
 ├── templates/
 │   ├── chrony/
-│   │   └── chrony.conf.j2   # Main chrony configuration template
+│   │   ├── ansible.sources.j2 # Time sources in the source directory
+│   │   ├── chrony.conf.j2   # Main chrony configuration template
+│   │   └── sources.j2       # Time sources, included by both files above
 │   ├── logrotate/
 │   │   └── chrony.j2        # Logrotate configuration template
 │   └── systemd/
@@ -458,7 +484,7 @@ Runs on every pull request. A new push to the same pull request cancels the run 
    - **Lint** — `yamllint` and `ansible-lint` (`ansible-lint.yml`)
    - **Galaxy Metadata Validation** — verifies `meta/main.yml` schema and requirements (`ansible-meta-validate.yml`)
    - **Security Scanning** — TruffleHog secret detection and Trivy IaC scanning (`ansible-security.yml`)
-   - **Molecule Integration Tests** — run after lint, metadata and security pass: a playbook syntax check, then the `default`, `logging` and `recovery` scenarios on Ubuntu 26.04, Ubuntu 24.04, Debian 13, Debian 12, Rocky Linux 10 and Rocky Linux 9 (18 jobs, `ansible-molecule.yml`)
+   - **Molecule Integration Tests** — run after lint, metadata and security pass: a playbook syntax check, then the `default`, `logging`, `recovery` and `server` scenarios on Ubuntu 26.04, Ubuntu 24.04, Debian 13, Debian 12, Rocky Linux 10 and Rocky Linux 9 (24 jobs, `ansible-molecule.yml`)
    - **SBOM** — a CycloneDX SBOM generated by Trivy and uploaded as a workflow artifact (`ansible-sbom.yml`)
 5. **Merge Check Gate** — single status check required by the repository ruleset; fails when any of the jobs above fails or is cancelled
 
@@ -507,6 +533,38 @@ Automated via [Release Please](https://github.com/googleapis/release-please). Re
           refclock_enable: false
           refclock_pps: "/dev/pps0"
           refclock_precision: "1e-7"
+```
+
+### Mixed Time Sources
+
+```yaml
+chrony_sources:
+  - address: "time.cloudflare.com"
+    options: "iburst"
+    nts: true
+  - address: "2.pool.ntp.org"
+    type: "pool"
+    options: "iburst maxsources 2"
+  - address: "192.0.2.10"
+    type: "peer"
+```
+
+### Time Server with a GPS Receiver
+
+```yaml
+chrony_ntp_servers: []
+chrony_refclocks:
+  - driver: "SHM"
+    parameter: "0"
+    options: "refid GPS precision 1e-1 offset 0.1 delay 0.2 noselect"
+  - driver: "PPS"
+    parameter: "/dev/pps0"
+    options: "refid PPS lock GPS"
+chrony_ntp_clients: ["allow 192.0.2.0/24"]
+chrony_ratelimit: "interval 1 burst 16"
+# Keep serving time when the receiver has no signal
+chrony_local_stratum_enable: true
+chrony_local_stratum: 10
 ```
 
 ### Enhanced Security Configuration

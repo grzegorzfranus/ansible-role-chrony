@@ -70,6 +70,8 @@
       - chrony_bind_cmd_address_enable is boolean
       - chrony_run_test is boolean
       - chrony_local_stratum_enable is boolean
+      - chrony_local_stratum_orphan is boolean
+      - chrony_sourcedir_enable is boolean
     fail_msg: "Boolean flags must be true or false"
     success_msg: "Boolean flags are valid"
 
@@ -93,6 +95,22 @@
     success_msg: "Command bind addresses list is valid"
   when: chrony_bind_cmd_address_enable | default(false) | bool
 
+- name: Chrony | assert | Validate ports and bind addresses
+  ansible.builtin.assert:
+    that:
+      - chrony_port is integer
+      - chrony_port >= 1
+      - chrony_port <= 65535
+      - chrony_cmdport is integer
+      - chrony_cmdport >= 0
+      - chrony_cmdport <= 65535
+      - chrony_bind_addresses | reject('search', ':') | list | length <= 1
+      - chrony_bind_addresses | select('search', ':') | list | length <= 1
+    fail_msg: >-
+      Invalid chrony_port '{{ chrony_port }}' (1-65535), chrony_cmdport '{{ chrony_cmdport }}' (0-65535)
+      or chrony_bind_addresses '{{ chrony_bind_addresses }}' (at most one IPv4 and one IPv6 address)
+    success_msg: "Ports and bind addresses are valid"
+
 # -----------------------------------------------------------------------------
 # 2. NTP Source Configuration
 # -----------------------------------------------------------------------------
@@ -106,14 +124,61 @@
       Must be one of: pool, server
     success_msg: "NTP source mode is valid: {{ chrony_ntp_source_mode }}"
 
-- name: Chrony | assert | Validate NTP server list is not empty
+- name: Chrony | assert | Validate that the host has a time source
   ansible.builtin.assert:
     that:
-      - chrony_ntp_servers is defined
-      - chrony_ntp_servers is iterable
-      - chrony_ntp_servers | length > 0
-    fail_msg: "NTP server list is empty. Must provide at least one NTP server"
-    success_msg: "NTP server list has {{ chrony_ntp_servers | length }} servers"
+      - >-
+        chrony_sources | length > 0
+        or chrony_ntp_servers | length > 0
+        or chrony_refclocks | length > 0
+        or chrony_hardware_settings.refclock_enable | bool
+        or chrony_client_settings.use_dhcp | bool
+        or chrony_sourcedir_enable | bool
+        or chrony_local_stratum_enable | bool
+    fail_msg: >-
+      The host has no time source. Set chrony_sources, chrony_ntp_servers or chrony_refclocks,
+      or enable DHCP, the source directory or the local reference
+    success_msg: "The host has a time source"
+
+- name: Chrony | assert | Validate time sources
+  ansible.builtin.assert:
+    that:
+      - chrony_source.address | default('') is match('^\S+$')
+      - chrony_source.type | default('server') in ['server', 'pool', 'peer']
+      - not (chrony_source.nts | default(false) | bool and chrony_source.key is defined)
+      - not (chrony_source.nts | default(false) | bool and chrony_source.type | default('server') == 'peer')
+      - chrony_source.key | default(1) | int > 0
+    fail_msg: >-
+      Invalid time source {{ chrony_source }}. It needs an address and the type server, pool or peer.
+      'nts' and 'key' exclude each other, and a peer cannot use 'nts'
+    success_msg: "Time source is valid"
+  loop: "{{ chrony_sources }}"
+  loop_control:
+    loop_var: chrony_source
+    label: "{{ chrony_source.address | default('') }}"
+
+- name: Chrony | assert | Validate reference clocks
+  ansible.builtin.assert:
+    that:
+      - chrony_refclock.driver | default('') in ['PPS', 'PHC', 'SOCK', 'SHM']
+      - >-
+        chrony_refclock.parameter | default('') | string is match(
+        '^[0-9]+(:|$)' if chrony_refclock.driver | default('') == 'SHM' else '^/')
+    fail_msg: >-
+      Invalid reference clock {{ chrony_refclock }}. The driver must be PPS, PHC, SOCK or SHM, and the parameter
+      must be an absolute path (PPS, PHC, SOCK) or a segment number (SHM)
+    success_msg: "Reference clock is valid"
+  loop: "{{ chrony_refclocks }}"
+  loop_control:
+    loop_var: chrony_refclock
+    label: "{{ chrony_refclock.driver | default('') }}"
+
+- name: Chrony | assert | Validate time source directory
+  ansible.builtin.assert:
+    that:
+      - chrony_sourcedir_path is match('^/.+[^/]$')
+    fail_msg: "Invalid time source directory '{{ chrony_sourcedir_path }}'. Must be an absolute path without a trailing slash"
+    success_msg: "Time source directory is valid: {{ chrony_sourcedir_path }}"
 
 - name: Chrony | assert | Validate maximum distance range
   ansible.builtin.assert:
@@ -176,6 +241,14 @@
       A negative limit (e.g., '1.0 -1') steps the clock on every measurement.
     success_msg: "Step threshold format is valid: {{ chrony_makestep }}"
 
+- name: Chrony | assert | Validate largest clock change format
+  ansible.builtin.assert:
+    that:
+      - chrony_maxchange is match('^[0-9]+(\.[0-9]+)? [0-9]+ -?[0-9]+$')
+    fail_msg: "Invalid chrony_maxchange '{{ chrony_maxchange }}'. Must be '<offset> <start> <ignore>' (e.g., '1000 1 2')"
+    success_msg: "Largest clock change format is valid: {{ chrony_maxchange }}"
+  when: chrony_maxchange | length > 0
+
 # -----------------------------------------------------------------------------
 # 3. Security Settings
 # -----------------------------------------------------------------------------
@@ -230,11 +303,12 @@
 - name: Chrony | assert | Validate required authentication is usable
   ansible.builtin.assert:
     that:
-      - chrony_ntp_servers | select('search', '\\s(nts|key\\s+[0-9]+)(\\s|$)') | list | length > 0
+      # The files in the source directory are not known here
+      - __chrony_authenticated_sources | length > 0 or chrony_sourcedir_enable | bool
       - not (chrony_client_settings.initstepslew.enable | bool)
     fail_msg: >-
       chrony_auth_settings.selectmode 'require' needs at least one source with the 'nts' or 'key <id>'
-      option in chrony_ntp_servers and chrony_client_settings.initstepslew.enable set to false.
+      option in chrony_sources or chrony_ntp_servers and chrony_client_settings.initstepslew.enable set to false.
       Otherwise chronyd does not start or never synchronizes
     success_msg: "Required authentication is usable"
   when:
@@ -422,7 +496,9 @@
   ansible.builtin.assert:
     that:
       - chrony_hardware_settings.enable_hw_timestamp is boolean
-      - chrony_hardware_settings.hw_timestamp_interfaces is string
+      - chrony_hardware_settings.hw_timestamp_interfaces | length > 0
+      - >-
+        [chrony_hardware_settings.hw_timestamp_interfaces] | flatten | reject('string') | list | length == 0
       - chrony_hardware_settings.refclock_enable is boolean
       - chrony_hardware_settings.refclock_precision is string
     fail_msg: "Invalid chrony_hardware_settings"

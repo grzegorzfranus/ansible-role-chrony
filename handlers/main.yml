@@ -16,6 +16,17 @@
     - chrony_service_enabled | bool
     - not ansible_check_mode or __chrony_binary_check.stat.exists
 
+# Justification: Use command module as there is no native Ansible module to reload the time sources of chronyd.
+- name: Chrony | handlers | Reload time sources
+  become: true
+  ansible.builtin.command:
+    cmd: "chronyc reload sources"
+  changed_when: true
+  listen: "reload chrony sources"
+  when:
+    - chrony_service_enabled | bool
+    - not ansible_check_mode
+
 - name: Chrony | handlers | Restart logrotate timer
   become: true
   ansible.builtin.systemd:

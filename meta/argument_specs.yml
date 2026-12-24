@@ -52,6 +52,23 @@ argument_specs:
         default:
           - "127.0.0.1"
           - "::1"
+      chrony_bind_addresses:
+        description: Local addresses on which NTP requests are served (at most one IPv4 and one IPv6 address).
+        type: list
+        elements: str
+        default: []
+      chrony_port:
+        description: UDP port on which NTP requests are served. chrony_port_disabled takes precedence.
+        type: int
+        default: 123
+      chrony_cmdport:
+        description: UDP port of the command interface. 0 disables it.
+        type: int
+        default: 323
+      chrony_extra_config:
+        description: Additional chrony.conf content for directives without their own variable.
+        type: str
+        default: ""
       chrony_run_test:
         description: Run time synchronization verification after configuration.
         type: bool
@@ -77,6 +94,70 @@ argument_specs:
           - "1.pool.ntp.org iburst"
           - "2.pool.ntp.org iburst"
           - "3.pool.ntp.org iburst"
+      chrony_sources:
+        description: >-
+          List of time sources of mixed types.
+          Replaces chrony_ntp_source_mode and chrony_ntp_servers when it is not empty.
+        type: list
+        elements: dict
+        default: []
+        options:
+          address:
+            description: Host name or IP address of the source.
+            type: str
+            required: true
+          type:
+            description: Type of the source.
+            type: str
+            default: "server"
+            choices:
+              - server
+              - pool
+              - peer
+          options:
+            description: Options of the source (e.g. 'iburst prefer').
+            type: str
+            default: ""
+          nts:
+            description: Authenticate the source with NTS. Not possible for peers.
+            type: bool
+            default: false
+          key:
+            description: ID of the symmetric key in the key file that authenticates the source.
+            type: int
+      chrony_refclocks:
+        description: List of reference clocks.
+        type: list
+        elements: dict
+        default: []
+        options:
+          driver:
+            description: Driver of the reference clock.
+            type: str
+            required: true
+            choices:
+              - PPS
+              - PHC
+              - SOCK
+              - SHM
+          parameter:
+            description: Device path (PPS, PHC), socket path (SOCK) or segment number (SHM).
+            type: str
+            required: true
+          options:
+            description: Options of the reference clock (e.g. 'refid GPS precision 1e-1').
+            type: str
+            default: ""
+      chrony_sourcedir_enable:
+        description: >-
+          Read time sources from chrony_sourcedir_path. The role keeps its own sources there too
+          and applies their changes without a restart of chronyd.
+        type: bool
+        default: false
+      chrony_sourcedir_path:
+        description: Directory with '*.sources' files.
+        type: str
+        default: "/etc/chrony/sources.d"
       chrony_maxdistance:
         description: Maximum allowed root distance in seconds.
         type: float
@@ -100,6 +181,12 @@ argument_specs:
           A negative limit (e.g., '1.0 -1') steps on every measurement.
         type: str
         default: "1.0 3"
+      chrony_maxchange:
+        description: >-
+          Largest accepted clock change.
+          Format: '<offset> <start> <ignore>' (e.g., '1000 1 2'). An empty string disables the check.
+        type: str
+        default: ""
       chrony_default_access:
         description: Default NTP access policy.
         type: str
@@ -115,6 +202,18 @@ argument_specs:
         description: Stratum level to report when serving time unsynchronized (1-15).
         type: int
         default: 10
+      chrony_local_stratum_orphan:
+        description: >-
+          Let several servers with a local reference agree on one of them (orphan mode).
+          Since chrony 4.7 the local reference becomes active only after 5 minutes without another source.
+        type: bool
+        default: false
+      chrony_ratelimit:
+        description: >-
+          Options of the ratelimit directive (e.g. 'interval 1 burst 16').
+          An empty string disables the limit.
+        type: str
+        default: ""
       chrony_ntp_clients:
         description: >-
           List of allowed NTP clients.
@@ -270,8 +369,8 @@ argument_specs:
             type: bool
             default: false
           hw_timestamp_interfaces:
-            description: Network interfaces for hardware timestamping.
-            type: str
+            description: Network interface for hardware timestamping, or a list of interfaces.
+            type: raw
             default: "*"
           refclock_enable:
             description: Enable reference clock (e.g. PPS device).
