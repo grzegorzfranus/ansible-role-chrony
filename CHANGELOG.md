@@ -5,6 +5,17 @@ All notable changes to this Chrony NTP role will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.0](https://github.com/grzegorzfranus/ansible-role-chrony/compare/v3.0.5...v4.0.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **platforms:** drop Ubuntu 22.04 and add EL 10 support ([#82](https://github.com/grzegorzfranus/ansible-role-chrony/issues/82)) (#83)
+
+### Features
+
+* **platforms:** drop Ubuntu 22.04 and add EL 10 support ([#82](https://github.com/grzegorzfranus/ansible-role-chrony/issues/82)) ([#83](https://github.com/grzegorzfranus/ansible-role-chrony/issues/83)) ([ba223a9](https://github.com/grzegorzfranus/ansible-role-chrony/commit/ba223a92f1169d3439d8d54ea5f99a2d5bd2de6a))
+
 ## [3.0.5](https://github.com/grzegorzfranus/ansible-role-chrony/compare/v3.0.4...v3.0.5) (2026-12-23)
 
 
