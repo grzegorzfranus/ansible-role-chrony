@@ -306,15 +306,24 @@ argument_specs:
         type: dict
         options:
           mode:
-            description: Leap second handling mode.
+            description: >-
+              How the clock is corrected for a leap second. 'system' leaves it to the kernel, 'step' and 'slew'
+              let chronyd step or slew the clock, 'ignore' corrects it like any other offset.
             type: str
             default: "slew"
+            choices:
+              - system
+              - step
+              - slew
+              - ignore
           maxslewrate:
             description: Maximum slew rate in ppm. Applies also without a leap second source.
             type: float
             default: 1000.0
           smoothtime:
-            description: Smooth time transition configuration. Only used on hosts that serve time.
+            description: >-
+              Smoothing of the time served to clients. Only used on hosts that serve time.
+              Format: '<max-freq> <max-wander> [leaponly]' (e.g., '400 0.001 leaponly').
             type: str
             default: "400 0.001 leaponly"
       chrony_log_enable:
@@ -391,7 +400,7 @@ argument_specs:
             type: bool
             default: true
           rtconutc_enable:
-            description: Set RTC time to UTC (recommended for Linux).
+            description: Assume that the RTC keeps UTC (recommended for Linux).
             type: bool
             default: true
           rtcfile_enable:

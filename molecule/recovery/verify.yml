@@ -83,6 +83,30 @@
           message: "rtcfile and rtcsync are both enabled"
           vars:
             rtc: {rtcfile_enable: true}
+        - name: "a relative path of the RTC device"
+          message: "rtcdevice must be an absolute path"
+          vars:
+            rtc: {rtcdevice: "rtc1"}
+        - name: "an unknown option of the rate limit"
+          message: "Invalid chrony_ratelimit 'interval 1 fast 2'"
+          vars:
+            ratelimit: "interval 1 fast 2"
+        - name: "a rate limit without a number"
+          message: "Invalid chrony_ratelimit 'interval'"
+          vars:
+            ratelimit: "interval"
+        - name: "an option unknown to the NTS rate limit"
+          message: "or chrony_nts_ratelimit 'interval 3 kod 1'"
+          vars:
+            ntsratelimit: "interval 3 kod 1"
+        - name: "an incomplete smoothing of the served time"
+          message: "Invalid chrony_leapsec_settings"
+          vars:
+            leapsec: {smoothtime: "400"}
+        - name: "a precision that is not a number"
+          message: "Invalid chrony_hardware_settings"
+          vars:
+            hardware: {refclock_precision: "high"}
         - name: "an unsupported OS release"
           message: "The oldest supported release is 9999"
           vars:

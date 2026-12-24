@@ -164,7 +164,8 @@ chrony_local_stratum: 10
 chrony_local_stratum_orphan: false
 
 # Limit the response rate for NTP clients (empty string disables the limit)
-# Valid values: options of the ratelimit directive (e.g. 'interval 1 burst 16') or empty string
+# Valid values: options interval, burst, leak and kod (not on Debian 12) with a number (e.g. 'interval 1 burst 16')
+#   or empty string
 chrony_ratelimit: ""
 
 # List of NTP clients allowed or denied access to this server
@@ -204,7 +205,7 @@ chrony_nts_server_key: ""
 chrony_nts_processes: 1
 
 # Limit the rate of NTS key establishment on an NTS server (empty string disables the limit)
-# Valid values: options of the ntsratelimit directive (e.g. 'interval 3 burst 1') or empty string
+# Valid values: options interval, burst and leak with a number (e.g. 'interval 3 burst 1') or empty string
 chrony_nts_ratelimit: ""
 
 # -----------------------------------------------------------------------------
@@ -219,7 +220,8 @@ chrony_leapsectz: "right/UTC"
 
 # Leap seconds handling policy and slew rate settings
 # NOTE: maxslewrate always applies, mode needs a leap second source, smoothtime also needs a host that serves time
-# Valid values: dictionary with keys mode (str), maxslewrate (float > 0), smoothtime (str)
+# Valid values: dictionary with keys mode (system, step, slew or ignore), maxslewrate (float > 0),
+#   smoothtime (str, '<max-freq> <max-wander> [leaponly]')
 chrony_leapsec_settings:
   mode: "slew"
   maxslewrate: 1000.0
@@ -276,7 +278,8 @@ chrony_logrotate_options:
 # Real-Time Clock (RTC) hardware synchronization options
 # NOTE: rtcfile_enable and rtcsync_enable are mutually exclusive
 # Valid values: dictionary with keys rtcsync_enable (bool), rtconutc_enable (bool),
-#   rtcfile_enable (bool), rtcfile_path (str), rtcautotrim_enable (bool), rtcautotrim_threshold (int, seconds), rtcdevice (str)
+#   rtcfile_enable (bool), rtcfile_path (str), rtcautotrim_enable (bool), rtcautotrim_threshold (int, seconds),
+#   rtcdevice (absolute path string or empty string)
 chrony_rtc_settings:
   rtcsync_enable: true
   rtconutc_enable: true
