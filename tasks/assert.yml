@@ -111,6 +111,14 @@
       or chrony_bind_addresses '{{ chrony_bind_addresses }}' (at most one IPv4 and one IPv6 address)
     success_msg: "Ports and bind addresses are valid"
 
+# The directives themselves are checked by 'chronyd -p'
+- name: Chrony | assert | Validate additional configuration
+  ansible.builtin.assert:
+    that:
+      - chrony_extra_config is string
+    fail_msg: "Invalid chrony_extra_config. Must be a string with one directive per line"
+    success_msg: "Additional configuration is valid"
+
 # -----------------------------------------------------------------------------
 # 2. NTP Source Configuration
 # -----------------------------------------------------------------------------
@@ -289,6 +297,18 @@
   loop: "{{ chrony_ntp_clients }}"
   when: chrony_ntp_clients | length > 0
 
+# Options that depend on the version of chrony are checked by 'chronyd -p'
+- name: Chrony | assert | Validate rate limits
+  ansible.builtin.assert:
+    that:
+      - chrony_ratelimit is match('^((interval|burst|leak|kod) -?[0-9]+( (?!$)|$))*$')
+      - chrony_nts_ratelimit is match('^((interval|burst|leak) -?[0-9]+( (?!$)|$))*$')
+    fail_msg: >-
+      Invalid chrony_ratelimit '{{ chrony_ratelimit }}' or chrony_nts_ratelimit '{{ chrony_nts_ratelimit }}'.
+      Must be pairs of an option and a number (e.g., 'interval 1 burst 16') or an empty string.
+      Options: interval, burst, leak, for chrony_ratelimit also kod (not on Debian 12)
+    success_msg: "Rate limits are valid"
+
 - name: Chrony | assert | Validate auth settings
   ansible.builtin.assert:
     that:
@@ -374,10 +394,13 @@
 - name: Chrony | assert | Validate leapsec settings
   ansible.builtin.assert:
     that:
-      - chrony_leapsec_settings.mode is string
+      - chrony_leapsec_settings.mode in ['system', 'step', 'slew', 'ignore']
       - (chrony_leapsec_settings.maxslewrate | float) > 0
-      - chrony_leapsec_settings.smoothtime is string
-    fail_msg: "Invalid chrony_leapsec_settings"
+      - chrony_leapsec_settings.smoothtime is match('^[0-9.]+(e-?[0-9]+)? [0-9.]+(e-?[0-9]+)?( leaponly)?$')
+    fail_msg: >-
+      Invalid chrony_leapsec_settings {{ chrony_leapsec_settings }}.
+      mode must be system, step, slew or ignore, maxslewrate must be greater than 0,
+      and smoothtime must be '<max-freq> <max-wander> [leaponly]' (e.g., '400 0.001 leaponly')
     success_msg: "Leapsec settings are valid"
 
 # -----------------------------------------------------------------------------
@@ -525,7 +548,11 @@
       - chrony_rtc_settings.rtconutc_enable is boolean
       - chrony_rtc_settings.rtcfile_enable is boolean
       - chrony_rtc_settings.rtcautotrim_enable is boolean
-    fail_msg: "Invalid chrony_rtc_settings"
+      # chronyd accepts a relative path without an error
+      - chrony_rtc_settings.rtcdevice | default('') is match('^(/.+)?$')
+    fail_msg: >-
+      Invalid chrony_rtc_settings. The *_enable keys must be true or false,
+      and rtcdevice must be an absolute path or an empty string
     success_msg: "Remaining rtc settings are valid"
 
 # -----------------------------------------------------------------------------
@@ -540,8 +567,10 @@
       - >-
         [chrony_hardware_settings.hw_timestamp_interfaces] | flatten | reject('string') | list | length == 0
       - chrony_hardware_settings.refclock_enable is boolean
-      - chrony_hardware_settings.refclock_precision is string
-    fail_msg: "Invalid chrony_hardware_settings"
+      - chrony_hardware_settings.refclock_precision is match('^[0-9.]+(e-?[0-9]+)?$')
+    fail_msg: >-
+      Invalid chrony_hardware_settings. The *_enable keys must be true or false, hw_timestamp_interfaces must be
+      an interface or a list of them, and refclock_precision must be a number in seconds (e.g., '1e-7')
     success_msg: "Hardware settings are valid"
 
 - name: Chrony | assert | Validate hardware refclock path

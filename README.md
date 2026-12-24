@@ -151,7 +151,7 @@ Version 5.0 contains breaking changes. Check these points before you upgrade:
 > `chrony_system_settings`, `chrony_temp_compensation`, `chrony_client_settings`)
 > are **replaced wholesale**, not merged. When overriding one, supply **all**
 > of its keys — omitting a key causes validation to fail with
-> `Invalid chrony_<name>`. See `defaults/main.yml` for the complete set.
+> `Invalid chrony_<name>`. The tables below list all keys.
 
 ### General Options
 
@@ -166,7 +166,7 @@ Version 5.0 contains breaking changes. Check these points before you upgrade:
 | `chrony_bind_addresses` | Local addresses on which NTP requests are served (at most one IPv4 and one IPv6 address, empty means all) | `[]` |
 | `chrony_port` | UDP port on which NTP requests are served (`chrony_port_disabled` takes precedence) | `123` |
 | `chrony_cmdport` | UDP port of the command interface. `0` disables it, `chronyc` then works only for root on the host itself | `323` |
-| `chrony_extra_config` | Additional `chrony.conf` content for directives without their own variable | `""` |
+| `chrony_extra_config` | Additional `chrony.conf` content for directives without their own variable, one per line | `""` |
 | `chrony_run_test` | Wait for time synchronization after configuration and fail when it is not reached (never steps the clock) | `false` |
 
 ### System Clock Management
@@ -174,7 +174,7 @@ Version 5.0 contains breaking changes. Check these points before you upgrade:
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `chrony_ntp_source_mode` | Define how this host should operate (Options: `pool`, `server`) | `"server"` |
-| `chrony_ntp_servers` | List of NTP servers to sync with (with options like iburst, minpoll, maxpoll) | *See defaults/main.yml* |
+| `chrony_ntp_servers` | List of NTP servers to sync with (with options like iburst, minpoll, maxpoll) | `0.pool.ntp.org` to `3.pool.ntp.org`, each with `iburst` |
 | `chrony_sources` | List of time sources of mixed types: `address` (required), `type` (`server`, `pool`, `peer`), `options`, `nts`, `key`. Replaces `chrony_ntp_source_mode` and `chrony_ntp_servers` when it is not empty | `[]` |
 | `chrony_refclocks` | List of reference clocks: `driver` (`PPS`, `PHC`, `SOCK`, `SHM`), `parameter` (device, socket or segment), `options` | `[]` |
 | `chrony_sourcedir_enable` | Read time sources from `chrony_sourcedir_path`. The role keeps its own sources there too (`ansible.sources`) and applies their changes with `chronyc reload sources` instead of a restart | `false` |
@@ -199,22 +199,38 @@ Version 5.0 contains breaking changes. Check these points before you upgrade:
 | `chrony_local_stratum_enable` | Enable local reference source to serve time even when unsynchronized | `false` |
 | `chrony_local_stratum` | Stratum level to report when serving time unsynchronized (1-15) | `10` |
 | `chrony_local_stratum_orphan` | Let several servers with a local reference agree on one of them. Since chrony 4.7 the local reference becomes active only after 5 minutes without another source | `false` |
-| `chrony_ratelimit` | Limit the response rate for NTP clients (options of the `ratelimit` directive, e.g. `"interval 1 burst 16"`). Empty disables the limit | `""` |
-| `chrony_auth_settings` | Authentication settings dictionary (`enable`, `selectmode`: `require`, `prefer`, `mix`, `ignore`). `require` needs a source with `nts` or `key <id>` and `initstepslew` disabled | *See defaults/main.yml* |
+| `chrony_ratelimit` | Limit the response rate for NTP clients (`interval`, `burst`, `leak` and `kod`, each with a number, e.g. `"interval 1 burst 16"`). `kod` is not available on Debian 12. Empty disables the limit | `""` |
+| `chrony_auth_settings` | Authentication settings dictionary (`enable`, `selectmode`: `require`, `prefer`, `mix`, `ignore`). `require` needs a source with `nts` or `key <id>` and `initstepslew` disabled | See the keys below |
 | `chrony_keys` | List of symmetric keys: `id`, `value` (`HEX:<digits>` or ASCII without spaces), `type` (`MD5`, `SHA1`, `SHA256`, `SHA384`, `SHA512`, `AES128`, `AES256`, default `SHA256`). Replaces the whole key file, an empty list leaves an existing key file alone | `[]` |
 | `chrony_nts_trusted_certs` | PEM files or directories with certification authorities trusted for NTS sources, in addition to the system ones | `[]` |
 | `chrony_nts_system_certs` | Trust the certification authorities of the operating system for NTS sources | `true` |
-| `chrony_nts_server_cert`, `chrony_nts_server_key` | Paths to the certificate and the private key that turn this host into an NTS server | `""` |
+| `chrony_nts_server_cert` | Path to the certificate that turns this host into an NTS server. Requires `chrony_nts_server_key` | `""` |
+| `chrony_nts_server_key` | Path to the private key of this certificate. Requires `chrony_nts_server_cert` | `""` |
 | `chrony_nts_processes` | Number of helper processes for NTS key establishment on an NTS server | `1` |
-| `chrony_nts_ratelimit` | Limit the rate of NTS key establishment (options of the `ntsratelimit` directive, e.g. `"interval 3 burst 1"`) | `""` |
-| `chrony_ntp_clients` | List of allowed NTP clients | `[]` |
+| `chrony_nts_ratelimit` | Limit the rate of NTS key establishment (`interval`, `burst`, `leak`, each with a number, e.g. `"interval 3 burst 1"`) | `""` |
+| `chrony_ntp_clients` | List of access rules for NTP clients (format: `"allow <network>"` or `"deny <network>"`) | `[]` |
+
+Keys of `chrony_auth_settings`:
+
+| Key | Description | Default |
+|-----|-------------|---------|
+| `enable` | Set the source selection policy (`authselectmode`) | `false` |
+| `selectmode` | `require`: only authenticated sources. `prefer`: unauthenticated sources only when no source uses authentication. `mix`: both kinds together. `ignore`: authentication does not matter for the selection | `"require"` |
 
 ### Leap Second Settings
 
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `chrony_leapsectz` | Leap second aware timezone (`right/<timezone>`) used as the source of leap seconds. Debian 13+ and Ubuntu 26.04+ use the list `/usr/share/zoneinfo/leap-seconds.list` instead. An empty string disables the leap second source | `"right/UTC"` |
-| `chrony_leapsec_settings` | Leap second handling configuration dictionary (`mode`, `maxslewrate`, `smoothtime`). `maxslewrate` always applies, `mode` needs a leap second source, `smoothtime` also needs a host that serves time | *See defaults/main.yml* |
+| `chrony_leapsec_settings` | Leap second handling configuration dictionary (`mode`, `maxslewrate`, `smoothtime`). `maxslewrate` always applies, `mode` needs a leap second source, `smoothtime` also needs a host that serves time | See the keys below |
+
+Keys of `chrony_leapsec_settings`:
+
+| Key | Description | Default |
+|-----|-------------|---------|
+| `mode` | How the clock is corrected for a leap second: `system` (by the kernel), `step`, `slew` (by chronyd) or `ignore` (like any other offset). Needs a leap second source | `"slew"` |
+| `maxslewrate` | Maximum rate in ppm at which the clock is slewed. Always applies | `1000.0` |
+| `smoothtime` | Smoothing of the time served to clients (`"<max-freq> <max-wander> [leaponly]"`). Needs a leap second source and a host that serves time | `"400 0.001 leaponly"` |
 
 ### Logging Configuration
 
@@ -229,37 +245,98 @@ Version 5.0 contains breaking changes. Check these points before you upgrade:
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `chrony_logrotate_options` | Dictionary of logrotate settings (`archive_directory_path`, `frequency`, `count`, `missingok`, `compress`, `nocreate`, `copytruncate`, `dateext`, `dateformat`). `frequency: "hourly"` needs `%H` in `dateformat` and switches `logrotate.timer` of the host to hourly runs with a systemd drop-in | *See defaults/main.yml* |
+| `chrony_logrotate_options` | Dictionary of logrotate settings (`archive_directory_path`, `frequency`, `count`, `missingok`, `compress`, `nocreate`, `copytruncate`, `dateext`, `dateformat`) | See the keys below |
+
+Keys of `chrony_logrotate_options`:
+
+| Key | Description | Default |
+|-----|-------------|---------|
+| `archive_directory_path` | Directory for the rotated logs | `"/var/log/chrony/archive"` |
+| `frequency` | `hourly`, `daily`, `weekly` or `monthly`. `hourly` needs `%H` in `dateformat` and switches `logrotate.timer` of the host to hourly runs with a systemd drop-in | `"daily"` |
+| `count` | Number of rotated files to keep | `30` |
+| `missingok` | Do not fail when a log file is missing | `true` |
+| `compress` | Compress the rotated files | `true` |
+| `nocreate` | Do not create an empty log file after the rotation | `true` |
+| `copytruncate` | Copy and truncate the log file instead of moving it | `false` |
+| `dateext` | Add a date to the names of the rotated files | `true` |
+| `dateformat` | Format of this date | `".%Y-%m-%d"` |
 
 ### Real-Time Clock (RTC) Settings
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `chrony_rtc_settings` | Dictionary of RTC settings (`rtcsync_enable`, `rtconutc_enable`, `rtcfile_enable`, `rtcfile_path`, `rtcautotrim_enable`, `rtcautotrim_threshold`, `rtcdevice`). `rtcfile_enable` requires `rtcsync_enable: false` | *See defaults/main.yml* |
+| `chrony_rtc_settings` | Dictionary of RTC settings (`rtcsync_enable`, `rtconutc_enable`, `rtcfile_enable`, `rtcfile_path`, `rtcautotrim_enable`, `rtcautotrim_threshold`, `rtcdevice`). `rtcfile_enable` requires `rtcsync_enable: false` | See the keys below |
+
+Keys of `chrony_rtc_settings`:
+
+| Key | Description | Default |
+|-----|-------------|---------|
+| `rtcsync_enable` | Let the kernel copy the system time to the RTC every 11 minutes | `true` |
+| `rtconutc_enable` | Assume that the RTC keeps UTC | `true` |
+| `rtcfile_enable` | Track the drift of the RTC in a file. Requires `rtcsync_enable: false` | `false` |
+| `rtcfile_path` | Absolute path of this file | `"/var/lib/chrony/rtc"` |
+| `rtcautotrim_enable` | Correct the RTC automatically. Requires `rtcfile_enable: true` | `false` |
+| `rtcautotrim_threshold` | Error of the RTC in seconds that triggers the correction (1-86400) | `30` |
+| `rtcdevice` | Absolute path of the RTC device. Empty uses the default of chronyd (`/dev/rtc`) | `""` |
 
 ### Hardware Timestamping & Reference Clock
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `chrony_hardware_settings` | Hardware timestamping and reference clock dictionary (`enable_hw_timestamp`, `hw_timestamp_interfaces` as one interface or a list, `refclock_enable`, `refclock_pps`, `refclock_precision`) | *See defaults/main.yml* |
+| `chrony_hardware_settings` | Hardware timestamping and reference clock dictionary (`enable_hw_timestamp`, `hw_timestamp_interfaces` as one interface or a list, `refclock_enable`, `refclock_pps`, `refclock_precision`) | See the keys below |
+
+Keys of `chrony_hardware_settings`:
+
+| Key | Description | Default |
+|-----|-------------|---------|
+| `enable_hw_timestamp` | Enable hardware timestamping | `false` |
+| `hw_timestamp_interfaces` | One interface or a list of interfaces, `*` means all | `"*"` |
+| `refclock_enable` | Use a PPS device as a reference clock. `chrony_refclocks` offers more drivers and options | `false` |
+| `refclock_pps` | Absolute path of the PPS device | `"/dev/pps0"` |
+| `refclock_precision` | Precision of the PPS device in seconds | `"1e-7"` |
 
 ### System Settings
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `chrony_system_settings` | System performance dictionary (`dumpdir`) | *See defaults/main.yml* |
+| `chrony_system_settings` | System performance dictionary (`dumpdir`) | See the keys below |
+
+Keys of `chrony_system_settings`:
+
+| Key | Description | Default |
+|-----|-------------|---------|
+| `dumpdir` | Directory for the measurement history that chronyd saves when it stops | `"/var/lib/chrony"` |
 
 ### Temperature Compensation
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `chrony_temp_compensation` | Temperature compensation dictionary (`enable`, `sensor_file`, `update_interval`, `config_file`) | *See defaults/main.yml* |
+| `chrony_temp_compensation` | Temperature compensation dictionary (`enable`, `sensor_file`, `update_interval`, `config_file`) | See the keys below |
+
+Keys of `chrony_temp_compensation`:
+
+| Key | Description | Default |
+|-----|-------------|---------|
+| `enable` | Correct the clock frequency by a measured temperature | `false` |
+| `sensor_file` | Absolute path of the file with the temperature | `"/sys/class/thermal/thermal_zone0/temp"` |
+| `update_interval` | Interval of the measurement in seconds | `30` |
+| `config_file` | Absolute path of the file with the temperature and compensation points. The role does not create it | `"/etc/chrony/tempcomp"` |
 
 ### Client Settings
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `chrony_client_settings` | NTP client options dictionary (`use_dhcp`, `dhcp_sourcedir`, `conf_dir`, `initstepslew`). An empty `conf_dir` uses `/etc/chrony/conf.d`, or `/etc/chrony.d` on EL. `initstepslew` is deprecated by chrony, use `chrony_makestep` | *See defaults/main.yml* |
+| `chrony_client_settings` | NTP client options dictionary (`use_dhcp`, `dhcp_sourcedir`, `conf_dir`, `initstepslew`). An empty `conf_dir` uses `/etc/chrony/conf.d`, or `/etc/chrony.d` on EL. `initstepslew` is deprecated by chrony, use `chrony_makestep` | See the keys below |
+
+Keys of `chrony_client_settings`:
+
+| Key | Description | Default |
+|-----|-------------|---------|
+| `use_dhcp` | Use the time sources received from DHCP | `false` |
+| `dhcp_sourcedir` | Directory with these sources | `"/run/chrony-dhcp"` |
+| `conf_dir` | Directory with additional `*.conf` files. Empty uses `/etc/chrony/conf.d`, or `/etc/chrony.d` on EL | `""` |
+| `initstepslew.enable` | Correct the clock at the start of chronyd. Deprecated by chrony, use `chrony_makestep` | `false` |
+| `initstepslew.threshold` | Offset in seconds above which `initstepslew` steps the clock | `30` |
 
 ## 📌 Role Properties
 
