@@ -62,12 +62,18 @@ __chrony_custom_write_paths: >-
   {{ (__chrony_log_paths + __chrony_state_paths) | unique
      | reject('match', '^(' + (__chrony_unit_writable_paths | map('regex_escape') | join('|')) + ')(/|$)') | list }}
 
-# Directories that the role never hands over to the service user
+# Directories that the role never hands over to the service user, their subdirectories are allowed
 # Valid values: list of absolute path strings
 __chrony_protected_paths:
   ["", "/bin", "/boot", "/dev", "/etc", "/etc/chrony", "/home", "/lib", "/media", "/mnt", "/opt", "/proc", "/root",
    "/run", "/sbin", "/srv", "/sys", "/tmp", "/usr", "/usr/lib", "/usr/local", "/var", "/var/cache", "/var/lib",
    "/var/log", "/var/opt", "/var/run", "/var/spool", "/var/tmp"]
+
+# System directories that chronyd never needs, refused together with everything below them
+__chrony_protected_trees_regex: '^/(bin|boot|dev|etc|lib|lib32|lib64|proc|root|sbin|sys|usr)(/|$)'
+
+# Paths that can hide a protected directory, e.g. '/var/log/.' or '/srv/../etc'
+__chrony_unnormalized_path_regex: '//|/\.{1,2}(/|$)'
 
 # AppArmor profile of the chrony package on Debian and Ubuntu, and the file for local additions to it
 __chrony_apparmor_profile_path: "/etc/apparmor.d/usr.sbin.chronyd"

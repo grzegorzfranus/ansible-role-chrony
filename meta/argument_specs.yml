@@ -167,7 +167,7 @@ argument_specs:
         type: str
         default: "/var/lib/chrony"
       chrony_num_minsources:
-        description: Minimum number of sources required for synchronization.
+        description: Minimum number of sources required for synchronization. Not greater than the number of time sources.
         type: int
         default: 1
       chrony_maxupdateskew:

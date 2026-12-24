@@ -17,6 +17,7 @@
         chrony_refclocks: "{{ refuse_case.vars.refclocks | default([]) }}"
         chrony_auth_settings: "{{ refuse_case.vars.auth | default(__verify_defaults.chrony_auth_settings) }}"
         chrony_client_settings: "{{ refuse_case.vars.client | default(__verify_defaults.chrony_client_settings) }}"
+        chrony_num_minsources: "{{ refuse_case.vars.minsources | default(1) }}"
         chrony_ratelimit: "{{ refuse_case.vars.ratelimit | default('') }}"
         chrony_nts_ratelimit: "{{ refuse_case.vars.ntsratelimit | default('') }}"
         chrony_leapsec_settings: >-

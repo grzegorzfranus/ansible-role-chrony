@@ -34,6 +34,19 @@
             ansible_facts['os_family'] != 'Debian'
             or '"/var/log/chrony-test/**" rw,' in __verify_access.stdout_lines
 
+    # '/srv/chrony-test' is the missing parent of two custom paths
+    - name: Verify | Read owners of the parents of the custom directories
+      ansible.builtin.command:
+        cmd: "stat -c '%n %U %a' /srv/chrony-test /srv/chrony-test/nts"
+      register: __verify_owners
+      changed_when: false
+
+    - name: Verify | Assert that only the custom directories belong to the service user
+      ansible.builtin.assert:
+        that:
+          - "'/srv/chrony-test root 755' in __verify_owners.stdout_lines"
+          - __verify_owners.stdout_lines[1] is match('/srv/chrony-test/nts _?chrony 750')
+
     - name: Verify | Check logrotate archive directory exists
       ansible.builtin.stat:
         path: "/var/log/chrony-test/archive"

@@ -83,6 +83,23 @@
           message: "rtcfile and rtcsync are both enabled"
           vars:
             rtc: {rtcfile_enable: true}
+        - name: "a system directory that is not normalized"
+          message: "System directories cannot be used by chrony: '/var/log/.'"
+          vars:
+            logdir: "/var/log/."
+        - name: "a system directory behind a parent reference"
+          message: "System directories cannot be used by chrony: '/srv/../var/log'"
+          vars:
+            logdir: "/srv/../var/log"
+        - name: "a directory below a system directory"
+          message: "System directories cannot be used by chrony: '/etc/ssh'"
+          vars:
+            logdir: "/etc/ssh"
+        - name: "fewer time sources than required"
+          message: "chrony_num_minsources is 3, but only 2 time source(s)"
+          vars:
+            servers: ["192.0.2.1 iburst", "192.0.2.2 iburst"]
+            minsources: 3
         - name: "a relative path of the RTC device"
           message: "rtcdevice must be an absolute path"
           vars:

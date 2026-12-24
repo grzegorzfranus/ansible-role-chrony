@@ -25,6 +25,10 @@
       vars:
         chrony_log_enable: true
         chrony_logdir_path: "/var/log/chrony-test"
+        # A pool counts with all its servers
+        chrony_ntp_source_mode: "pool"
+        chrony_ntp_servers: ["0.pool.ntp.org iburst", "1.pool.ntp.org iburst maxsources 2"]
+        chrony_num_minsources: 6
         # Several custom paths, so that the idempotence step finds a changing order of the access rules
         chrony_ntsdumpdir: "/srv/chrony-test/nts"
         chrony_system_settings: {dumpdir: "/srv/chrony-test/dump"}

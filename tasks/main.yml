@@ -73,6 +73,7 @@
     - not ansible_check_mode or __chrony_binary_check.stat.exists
   tags:
     - chrony_setup
+    - chrony_config
     - chrony_configure
 
 - name: Chrony | logrotate | Configure logrotate for Chrony service
@@ -82,6 +83,7 @@
     - chrony_configure_logrotate | default(false) | bool
     - not ansible_check_mode or __chrony_binary_check.stat.exists
   tags:
+    - chrony_setup
     - chrony_config
     - chrony_logrotate
 

@@ -15,6 +15,24 @@
   delay: 5
   until: __chrony_logrotate_install is succeeded
 
+# The file module gives its owner and mode to every directory it creates on the way
+- name: Chrony | logrotate | Check parent of the archive directory
+  become: true
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ __chrony_archive_paths | map('dirname') | list }}"
+  register: __chrony_archive_parents
+
+- name: Chrony | logrotate | Create missing parent of the archive directory
+  become: true
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+  loop: "{{ __chrony_archive_parents.results | rejectattr('stat.exists') | map(attribute='item') | list }}"
+
 - name: Chrony | logrotate | Ensure archive log directory exists
   become: true
   ansible.builtin.file:

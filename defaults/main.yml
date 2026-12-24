@@ -123,7 +123,7 @@ chrony_maxdistance: 3.0
 chrony_ntsdumpdir: "/var/lib/chrony"
 
 # Minimum number of sources required to synchronize system clock
-# Valid values: integer between 1 and 10
+# Valid values: integer between 1 and 10, not greater than the number of time sources (a pool counts as 4)
 chrony_num_minsources: 1
 
 # Maximum allowed skew of system clock updates (ppm)
@@ -237,7 +237,7 @@ chrony_leapsec_settings:
 chrony_log_enable: true
 
 # Absolute path to directory where chrony log files are saved
-# NOTE: the service user becomes the owner, so system directories such as /var/log are refused
+# NOTE: the service user becomes the owner, so system directories such as /var/log or /etc/ssh are refused
 # Valid values: absolute path string
 chrony_logdir_path: "/var/log/chrony"
 

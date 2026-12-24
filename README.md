@@ -181,7 +181,7 @@ Version 5.0 contains breaking changes. Check these points before you upgrade:
 | `chrony_sourcedir_path` | Directory with `*.sources` files | `"/etc/chrony/sources.d"` |
 | `chrony_maxdistance` | Maximum allowed root distance in seconds | `3.0` |
 | `chrony_ntsdumpdir` | Directory for storing NTS cookies and keys | `"/var/lib/chrony"` |
-| `chrony_num_minsources` | Minimum number of sources required for synchronization | `1` |
+| `chrony_num_minsources` | Minimum number of sources required for synchronization (1-10). The role refuses a number greater than the configured sources, a `pool` counts as 4 or as its `maxsources` | `1` |
 | `chrony_maxupdateskew` | Maximum allowed skew for updates (in ppm) | `100.0` |
 | `chrony_makestep` | Step clock if offset is larger than threshold (format: `"<threshold> <limit>"`, e.g. `'1.0 3'`, negative limit `'1.0 -1'` steps on every measurement) | `"1.0 3"` |
 | `chrony_maxchange` | Largest accepted clock change (format: `"<offset> <start> <ignore>"`, e.g. `'1000 1 2'`), chronyd exits after more large changes than `<ignore>`. Empty disables the check | `""` |
@@ -408,7 +408,8 @@ The packages restrict chronyd to `/var/log/chrony`, `/var/lib/chrony` and its co
 | AppArmor | Debian, Ubuntu | A block in `/etc/apparmor.d/local/usr.sbin.chronyd`, also for custom `conf_dir`, `chrony_sourcedir_path`, NTS certificates, temperature sensors and SOCK reference clocks |
 | SELinux | EL | File contexts `chronyd_var_log_t` and `chronyd_var_lib_t`, `etc_t` for a custom `conf_dir` and `chrony_sourcedir_path`, and `ntp_port_t` for a custom `chrony_port`. Installs `policycoreutils-python-utils` when it is needed |
 
-- The service user becomes the owner of the configured write directories. The role refuses system directories such as `/var/log` or `/srv`.
+- The service user becomes the owner of the configured write directories. Missing parent directories are created as `root` with the mode `0755`, existing ones are not changed.
+- The role refuses system directories such as `/var/log` or `/srv`, everything below directories such as `/etc` or `/usr`, and paths with `//`, `.` or `..`.
 - The systemd and AppArmor changes disappear when you return to the default paths. SELinux contexts and ports stay, remove them with `semanage fcontext -d` and `semanage port -d`.
 - On EL keep NTS certificates below `/etc`, because the role sets no SELinux contexts for them.
 
@@ -565,13 +566,13 @@ All tags (except `always`) are prefixed with `chrony_` to avoid collisions. Use 
 | Tag | Description |
 |-----|-------------|
 | `always` | Tasks that always run (variable loading and validation) |
-| `chrony_setup` | Setup tasks including OS-specific variables, requirements, installation, and configuration |
+| `chrony_setup` | Setup tasks including OS-specific variables, requirements, installation, configuration, and log rotation |
 | `chrony_init` | Initial setup tasks |
 | `chrony_validate` | Variable validation tasks |
 | `chrony_requirements` | System requirements verification |
 | `chrony_install` | Package installation tasks |
-| `chrony_configure` | Service configuration tasks |
-| `chrony_config` | Configuration related tasks |
+| `chrony_configure` | Configuration tasks of the service |
+| `chrony_config` | Configuration tasks of the service and of the log rotation |
 | `chrony_logrotate` | Log rotation configuration tasks |
 | `chrony_upgrade` | Package upgrade tasks |
 | `chrony_test` | Testing and verification tasks |
