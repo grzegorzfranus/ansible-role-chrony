@@ -1,0 +1,88 @@
+---
+# =============================================================================
+# Ansible Role: Chrony - Tasks: SELinux
+# =============================================================================
+# File contexts of custom paths and the type of a custom NTP port. Uses semanage directly, so that
+# the role needs no collection for a task that most hosts never run.
+# =============================================================================
+
+- name: Chrony | selinux | Install SELinux management tools
+  become: true
+  ansible.builtin.package:
+    name: "policycoreutils-python-utils"
+    state: present
+  register: __chrony_selinux_install
+  retries: 3
+  delay: 5
+  until: __chrony_selinux_install is succeeded
+
+- name: Chrony | selinux | Read local file contexts
+  become: true
+  ansible.builtin.command:
+    cmd: "semanage fcontext --list --locallist --noheading"
+  register: __chrony_selinux_fcontexts
+  changed_when: false
+  check_mode: false
+  failed_when: __chrony_selinux_fcontexts.rc != 0 and not ansible_check_mode
+
+- name: Chrony | selinux | Set file contexts of custom paths
+  become: true
+  vars:
+    __chrony_selinux_target: "{{ item[0] | regex_escape }}(/.*)?"
+    # Paths with a rule already: change it instead of adding a second one
+    __chrony_selinux_known: >-
+      {{ __chrony_selinux_fcontexts.stdout_lines | default([])
+         | select('match', '^' + (__chrony_selinux_target | regex_escape) + ' ') | list }}
+  ansible.builtin.command:
+    argv:
+      - "semanage"
+      - "fcontext"
+      - "{{ '--modify' if __chrony_selinux_known | length > 0 else '--add' }}"
+      - "--type"
+      - "{{ item[1] }}"
+      - "{{ __chrony_selinux_target }}"
+  loop: "{{ __chrony_selinux_contexts }}"
+  loop_control:
+    label: "{{ item[0] }}"
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - __chrony_selinux_known | select('search', ':' + item[1] + ':') | list | length == 0
+  notify: restart chrony
+
+- name: Chrony | selinux | Apply file contexts to custom paths
+  become: true
+  ansible.builtin.command:
+    argv: "{{ ['restorecon', '-R', '-v', '-i'] + (__chrony_selinux_contexts | map(attribute=0)) }}"
+  register: __chrony_selinux_restorecon
+  changed_when: __chrony_selinux_restorecon.stdout | length > 0
+  when:
+    - not ansible_check_mode
+    - __chrony_selinux_contexts | length > 0
+  notify: restart chrony
+
+- name: Chrony | selinux | Read NTP ports
+  become: true
+  ansible.builtin.command:
+    cmd: "semanage port --list --noheading"
+  register: __chrony_selinux_ports
+  changed_when: false
+  check_mode: false
+  failed_when: __chrony_selinux_ports.rc != 0 and not ansible_check_mode
+
+- name: Chrony | selinux | Allow chronyd to use the custom NTP port
+  become: true
+  vars:
+    # Lines like 'ntp_port_t   udp   1123, 123'
+    __chrony_selinux_ntp_ports: >-
+      {{ __chrony_selinux_ports.stdout_lines | default([]) | select('match', '^ntp_port_t +udp ')
+         | map('regex_replace', '^ntp_port_t +udp +', '') | join(', ') | split(', ') }}
+  ansible.builtin.command:
+    argv: ["semanage", "port", "--add", "--type", "ntp_port_t", "--proto", "udp", "{{ chrony_port }}"]
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - chrony_port != 123
+    - not (chrony_port_disabled | bool)
+    - chrony_port | string not in __chrony_selinux_ntp_ports
+  notify: restart chrony

@@ -1,0 +1,140 @@
+---
+# =============================================================================
+# Ansible Role: Chrony - Tasks: Access
+# =============================================================================
+# Let chronyd use configured paths outside of the directories of the distribution package.
+# Three layers restrict chronyd: the sandboxing of the systemd unit, AppArmor (Debian, Ubuntu)
+# and SELinux (EL). chronyd starts without this access, but it silently loses logs and state.
+# =============================================================================
+
+- name: Chrony | access | Ensure custom write directories exist
+  become: true
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ __chrony_log_directory_user }}"
+    group: "{{ __chrony_log_directory_user }}"
+    mode: "0750"
+  loop: "{{ __chrony_custom_write_paths }}"
+
+# -----------------------------------------------------------------------------
+# systemd
+# -----------------------------------------------------------------------------
+
+- name: Chrony | access | Ensure systemd drop-in directory exists
+  become: true
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ __chrony_service_name }}.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: __chrony_custom_write_paths | length > 0
+
+- name: Chrony | access | Grant systemd write access to configured chrony paths
+  become: true
+  ansible.builtin.template:
+    src: "systemd/override.conf.j2"
+    dest: "/etc/systemd/system/{{ __chrony_service_name }}.service.d/50-chrony-paths.conf"
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  register: __chrony_dropin_deploy
+  when: __chrony_custom_write_paths | length > 0
+  notify: restart chrony
+
+- name: Chrony | access | Remove systemd path override when default paths used
+  become: true
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ __chrony_service_name }}.service.d/50-chrony-paths.conf"
+    state: absent
+  register: __chrony_dropin_remove
+  when: __chrony_custom_write_paths | length == 0
+  notify: restart chrony
+
+# -----------------------------------------------------------------------------
+# AppArmor
+# -----------------------------------------------------------------------------
+
+- name: Chrony | access | Check if chronyd has an AppArmor profile
+  ansible.builtin.stat:
+    path: "{{ __chrony_apparmor_profile_path }}"
+  register: __chrony_apparmor_profile
+
+# AppArmor compares the real path, so symbolic links (e.g. of certbot) have to be resolved
+# Justification: Use command module as there is no native Ansible module to resolve paths.
+- name: Chrony | access | Resolve custom paths for AppArmor
+  become: true
+  ansible.builtin.command:
+    argv: "{{ ['realpath', '-m', '--'] + __chrony_apparmor_write_paths + __chrony_apparmor_read_paths }}"
+  register: __chrony_apparmor_real_paths
+  changed_when: false
+  check_mode: false
+  when:
+    - __chrony_apparmor_profile.stat.exists
+    - (__chrony_apparmor_write_paths + __chrony_apparmor_read_paths) | length > 0
+
+# A profile with a syntax error would leave chronyd without protection after the next boot
+- name: Chrony | access | Manage AppArmor profile
+  block:
+    - name: Chrony | access | Manage AppArmor rules for custom paths
+      become: true
+      vars:
+        __chrony_real_paths: "{{ __chrony_apparmor_real_paths.stdout_lines | default([]) }}"
+      ansible.builtin.blockinfile:
+        path: "{{ __chrony_apparmor_local_path }}"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK: chrony"
+        block: "{{ lookup('ansible.builtin.template', 'apparmor/chronyd.j2') | default('', true) | trim }}"
+        create: true
+        owner: root
+        group: root
+        mode: "0644"
+      register: __chrony_apparmor_rules
+      when: __chrony_apparmor_profile.stat.exists
+      notify: restart chrony
+
+    # The kernel is shared with the host in a container, so the profile is never loaded from there
+    # Justification: Use command module as there is no native Ansible module to load an AppArmor profile.
+    - name: Chrony | access | Load the changed AppArmor profile
+      become: true
+      ansible.builtin.command:
+        argv:
+          - "apparmor_parser"
+          - "--replace"
+          - "{{ __chrony_apparmor_profile_path }}"
+      register: __chrony_apparmor_load
+      changed_when: true
+      when:
+        - __chrony_apparmor_rules is changed
+        - ansible_facts['apparmor']['status'] | default('disabled') == 'enabled'
+        - ansible_facts['virtualization_type'] | default('') not in ['docker', 'podman', 'container', 'containerd']
+  rescue:
+    - name: Chrony | access | Remove the AppArmor rules that cannot be loaded
+      become: true
+      ansible.builtin.blockinfile:
+        path: "{{ __chrony_apparmor_local_path }}"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK: chrony"
+        state: absent
+
+    - name: Chrony | access | Load the AppArmor profile without these rules
+      become: true
+      ansible.builtin.command:
+        argv: ["apparmor_parser", "--replace", "{{ __chrony_apparmor_profile_path }}"]
+      changed_when: true
+
+    - name: Chrony | access | Report invalid AppArmor rules
+      ansible.builtin.fail:
+        msg: >-
+          The AppArmor rules for the custom paths were not applied:
+          {{ __chrony_apparmor_load.stderr | default(ansible_failed_result.msg | default(''), true) }}
+
+# -----------------------------------------------------------------------------
+# SELinux
+# -----------------------------------------------------------------------------
+
+- name: Chrony | access | Manage SELinux settings
+  ansible.builtin.include_tasks: selinux.yml
+  when:
+    - ansible_facts['selinux']['status'] | default('disabled') == 'enabled'
+    - __chrony_selinux_contexts | length > 0 or (chrony_port != 123 and not (chrony_port_disabled | bool))

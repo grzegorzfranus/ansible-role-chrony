@@ -1,0 +1,11 @@
+{# Block in the local AppArmor file. The surrounding markers name Ansible as its owner #}
+{% for path in __chrony_real_paths[:__chrony_apparmor_write_paths | length] %}
+"{{ path }}/" r,
+"{{ path }}/**" rw,
+{% endfor %}
+{% for path in __chrony_real_paths[__chrony_apparmor_write_paths | length:] %}
+"{{ path }}{,/,/**}" r,
+{% endfor %}
+{% for socket in chrony_refclocks | selectattr('driver', 'equalto', 'SOCK') %}
+"{{ socket.parameter | regex_replace(':.*$', '') }}" rw,
+{% endfor %}

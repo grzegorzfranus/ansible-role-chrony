@@ -25,6 +25,9 @@
       vars:
         chrony_log_enable: true
         chrony_logdir_path: "/var/log/chrony-test"
+        # Several custom paths, so that the idempotence step finds a changing order of the access rules
+        chrony_ntsdumpdir: "/srv/chrony-test/nts"
+        chrony_system_settings: {dumpdir: "/srv/chrony-test/dump"}
         # Serves time, so that smoothtime is tested too
         chrony_ntp_clients: ["allow 192.0.2.0/24"]
         chrony_configure_logrotate: true

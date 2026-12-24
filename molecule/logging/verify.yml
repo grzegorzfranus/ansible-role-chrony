@@ -15,6 +15,25 @@
           - __verify_custom_logdir.stat.exists
           - __verify_custom_logdir.stat.isdir
 
+    # AppArmor and SELinux are not active in a container, so only the settings can be verified here
+    - name: Verify | Read access rules for the custom log directory
+      ansible.builtin.shell:
+        cmd: |
+          cat /etc/systemd/system/chrony*.service.d/50-chrony-paths.conf
+          cat /etc/apparmor.d/local/usr.sbin.chronyd || true
+      register: __verify_access
+      changed_when: false
+
+    - name: Verify | Assert that chronyd may write only to the custom log directory
+      ansible.builtin.assert:
+        that:
+          - "'ReadWritePaths=/var/log/chrony-test' in __verify_access.stdout_lines"
+          - "'ReadWritePaths=/srv/chrony-test/nts' in __verify_access.stdout_lines"
+          - "'/var/log/chrony-test/archive' not in __verify_access.stdout"
+          - >-
+            ansible_facts['os_family'] != 'Debian'
+            or '"/var/log/chrony-test/**" rw,' in __verify_access.stdout_lines
+
     - name: Verify | Check logrotate archive directory exists
       ansible.builtin.stat:
         path: "/var/log/chrony-test/archive"
@@ -160,3 +179,26 @@
           - "'maxslewrate 1000.0' in __verify_daily.stdout_lines"
           - "'leapsec' not in __verify_daily.stdout"
           - "'smoothtime' not in __verify_daily.stdout"
+
+    - name: Verify | Return to the default log directory
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../.."
+      vars:
+        chrony_role_action: "configure"
+
+    - name: Verify | Apply pending restarts of the default log directory
+      ansible.builtin.meta: flush_handlers
+
+    - name: Verify | Search access rules for the default log directory
+      ansible.builtin.shell:
+        cmd: |
+          ls /etc/systemd/system/chrony*.service.d/50-chrony-paths.conf
+          grep -E 'ANSIBLE|chrony-test' /etc/apparmor.d/local/usr.sbin.chronyd
+          true
+      register: __verify_access_default
+      changed_when: false
+
+    - name: Verify | Assert that no access rule is left
+      ansible.builtin.assert:
+        that:
+          - __verify_access_default.stdout | length == 0
