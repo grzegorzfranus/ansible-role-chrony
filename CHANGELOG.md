@@ -5,6 +5,17 @@ All notable changes to this Chrony NTP role will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.0.0](https://github.com/grzegorzfranus/ansible-role-chrony/compare/v4.0.0...v5.0.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **defaults:** follow the distribution defaults and remove options without effect ([#84](https://github.com/grzegorzfranus/ansible-role-chrony/issues/84)) (#86)
+
+### Features
+
+* **defaults:** follow the distribution defaults and remove options without effect ([#84](https://github.com/grzegorzfranus/ansible-role-chrony/issues/84)) ([#86](https://github.com/grzegorzfranus/ansible-role-chrony/issues/86)) ([90f6e35](https://github.com/grzegorzfranus/ansible-role-chrony/commit/90f6e354907146a007d2672583ba37365160bfa5))
+
 ## [4.0.0](https://github.com/grzegorzfranus/ansible-role-chrony/compare/v3.0.5...v4.0.0) (2026-12-24)
 
 
