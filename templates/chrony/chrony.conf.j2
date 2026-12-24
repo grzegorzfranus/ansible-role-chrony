@@ -67,16 +67,25 @@ authselectmode {{ chrony_auth_settings.selectmode }}
 port 0
 {% endif %}
 
+# Maximum rate at which the clock is slewed (in ppm)
+maxslewrate {{ chrony_leapsec_settings.maxslewrate }}
+{% if chrony_leapsectz | length > 0 and __chrony_leap_source_file.stat.exists | default(false) | bool %}
+
 # Leap Second Handling
-{% if chrony_leapsectz is defined and chrony_leapsectz | length > 0 and
-      __chrony_leapsectz_file.stat.exists | default(false) | bool %}
 # Get TAI-UTC offset and leap second announcements from the system database
+{% if __chrony_leapseclist_path | length > 0 %}
+leapseclist {{ __chrony_leapseclist_path }}
+{% else %}
 leapsectz {{ chrony_leapsectz }}
+{% endif %}
 
 # Leap second handling settings
 leapsecmode {{ chrony_leapsec_settings.mode }}
-maxslewrate {{ chrony_leapsec_settings.maxslewrate }}
+{% if __chrony_serves_time | bool %}
+
+# Serve smoothed time to the clients of this host
 smoothtime {{ chrony_leapsec_settings.smoothtime }}
+{% endif %}
 {% endif %}
 
 # Logging and Monitoring
@@ -106,7 +115,7 @@ rtcdevice {{ chrony_rtc_settings.rtcdevice }}
 rtcfile {{ chrony_rtc_settings.rtcfile_path | default('/var/lib/chrony/rtc') }}
 {% if chrony_rtc_settings.rtcautotrim_enable | default(false) | bool %}
 # Automatic RTC trimming
-rtcautotrim {{ chrony_rtc_settings.rtcautotrim_interval | default(30) }}
+rtcautotrim {{ chrony_rtc_settings.rtcautotrim_threshold | default(30) }}
 {% endif %}{% endif %}
 {% if chrony_hardware_settings.enable_hw_timestamp | default(false) | bool or chrony_hardware_settings.refclock_enable | default(false) | bool %}
 
@@ -136,7 +145,7 @@ sourcedir {{ chrony_client_settings.dhcp_sourcedir }}
 
 {% endif %}
 # Include configurations from external sources
-confdir {{ chrony_client_settings.conf_dir | default(__chrony_confdir_path) }}
+confdir {{ __chrony_confdir }}
 {% if chrony_client_settings.initstepslew.enable | bool %}
 
 # Enable rapid synchronization at startup

@@ -14,6 +14,10 @@
         chrony_local_stratum_enable: "{{ refuse_case.vars.stratum is defined }}"
         chrony_local_stratum: "{{ refuse_case.vars.stratum | default(10) }}"
         __chrony_minimum_versions: "{{ refuse_case.vars.minimum | default(__verify_internal.__chrony_minimum_versions) }}"
+        chrony_leapsectz: "{{ refuse_case.vars.leapsectz | default(__verify_defaults.chrony_leapsectz) }}"
+        chrony_configure_logrotate: "{{ refuse_case.vars.logrotate is defined }}"
+        chrony_logrotate_options: >-
+          {{ __verify_defaults.chrony_logrotate_options | combine(refuse_case.vars.logrotate | default({})) }}
         chrony_rtc_settings: "{{ __verify_defaults.chrony_rtc_settings | combine(refuse_case.vars.rtc | default({})) }}"
 
     - name: Refuse | Record that the role accepted the input

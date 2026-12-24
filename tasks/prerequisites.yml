@@ -2,47 +2,34 @@
 # =============================================================================
 # Ansible Role: Chrony - Tasks: Prerequisites
 # =============================================================================
-# Ensure conflicting NTP/time sync services (ntp, systemd-timesyncd) are stopped.
+# Ensure other time synchronization services are stopped and do not start on boot.
 # =============================================================================
 
-- name: Chrony | prerequisites | Check if NTP service exists
+- name: Chrony | prerequisites | Check for conflicting time services
   become: true
   ansible.builtin.systemd:
-    name: "{{ __chrony_ntp_service_name }}"
-  register: __chrony_ntp_service_check
+    name: "{{ item }}"
+  loop: "{{ __chrony_conflicting_services }}"
+  register: __chrony_conflicting_check
   failed_when: false
   changed_when: false
   check_mode: true
 
-- name: Chrony | prerequisites | Stop and disable NTP service if running
+# One unit can have several names (e.g. 'ntp' is an alias of 'ntpsec'), 'Id' is always the real one
+- name: Chrony | prerequisites | Stop and disable conflicting time services
   become: true
   ansible.builtin.systemd:
-    name: "{{ __chrony_ntp_service_name }}"
+    name: "{{ item }}"
     state: stopped
     enabled: false
     daemon_reload: true
-  when:
-    - not ansible_check_mode
-    - __chrony_ntp_service_check.status is defined
-    - __chrony_ntp_service_check.status.ActiveState in ['active', 'activating']
-
-- name: Chrony | prerequisites | Check if systemd-timesyncd service exists
-  become: true
-  ansible.builtin.systemd:
-    name: "{{ __chrony_timesyncd_service_name }}"
-  register: __chrony_timesyncd_check
-  failed_when: false
-  changed_when: false
-  check_mode: true
-
-- name: Chrony | prerequisites | Stop and disable systemd-timesyncd service if running
-  become: true
-  ansible.builtin.systemd:
-    name: "{{ __chrony_timesyncd_service_name }}"
-    state: stopped
-    enabled: false
-    daemon_reload: true
-  when:
-    - not ansible_check_mode
-    - __chrony_timesyncd_check.status is defined
-    - __chrony_timesyncd_check.status.ActiveState in ['active', 'activating']
+  loop: >-
+    {{ __chrony_conflicting_units | selectattr('ActiveState', 'in', ['active', 'activating']) | map(attribute='Id')
+       | union(__chrony_conflicting_units | selectattr('UnitFileState', 'in', ['enabled', 'enabled-runtime'])
+               | map(attribute='Id')) }}
+  vars:
+    __chrony_conflicting_units: >-
+      {{ __chrony_conflicting_check.results | selectattr('status', 'defined') | map(attribute='status')
+         | selectattr('LoadState', 'defined') | selectattr('LoadState', 'equalto', 'loaded')
+         | selectattr('UnitFileState', 'defined') | list }}
+  when: not ansible_check_mode

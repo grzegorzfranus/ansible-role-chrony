@@ -73,10 +73,10 @@ argument_specs:
         type: list
         elements: str
         default:
-          - "0.pool.ntp.org iburst minpoll 4 maxpoll 8"
-          - "1.pool.ntp.org iburst minpoll 4 maxpoll 8"
-          - "2.pool.ntp.org iburst minpoll 4 maxpoll 8"
-          - "3.pool.ntp.org iburst minpoll 4 maxpoll 8"
+          - "0.pool.ntp.org iburst"
+          - "1.pool.ntp.org iburst"
+          - "2.pool.ntp.org iburst"
+          - "3.pool.ntp.org iburst"
       chrony_maxdistance:
         description: Maximum allowed root distance in seconds.
         type: float
@@ -100,10 +100,6 @@ argument_specs:
           A negative limit (e.g., '1.0 -1') steps on every measurement.
         type: str
         default: "1.0 3"
-      chrony_command_key_id:
-        description: Key ID for NTP commands.
-        type: int
-        default: 1
       chrony_default_access:
         description: Default NTP access policy.
         type: str
@@ -144,7 +140,10 @@ argument_specs:
               - mix
               - ignore
       chrony_leapsectz:
-        description: Leap seconds timezone.
+        description: >-
+          Leap second aware timezone ('right/<timezone>') used as the source of leap seconds.
+          Debian 13+ and Ubuntu 26.04+ use the leap second list of the tzdata package instead.
+          An empty string disables the leap second source.
         type: str
         default: "right/UTC"
       chrony_leapsec_settings:
@@ -156,11 +155,11 @@ argument_specs:
             type: str
             default: "slew"
           maxslewrate:
-            description: Maximum slew rate in ppm.
+            description: Maximum slew rate in ppm. Applies also without a leap second source.
             type: float
             default: 1000.0
           smoothtime:
-            description: Smooth time transition configuration.
+            description: Smooth time transition configuration. Only used on hosts that serve time.
             type: str
             default: "400 0.001 leaponly"
       chrony_log_enable:
@@ -188,9 +187,9 @@ argument_specs:
           archive_directory_path:
             description: Directory where archived logs will be stored.
             type: str
-            default: "/var/log/chrony"
+            default: "/var/log/chrony/archive"
           frequency:
-            description: How often to rotate logs.
+            description: How often to rotate logs. 'hourly' also switches logrotate.timer of the host to hourly runs.
             type: str
             default: "daily"
             choices:
@@ -223,7 +222,9 @@ argument_specs:
             type: bool
             default: true
           dateformat:
-            description: Date suffix appended to rotated log filenames when dateext is enabled.
+            description: >-
+              Date suffix appended to rotated log filenames when dateext is enabled.
+              Must contain '%H' or '%s' when frequency is 'hourly'.
             type: str
             default: ".%Y-%m-%d"
       chrony_rtc_settings:
@@ -252,8 +253,8 @@ argument_specs:
               WARNING: Only effective when rtcfile_enable is true.
             type: bool
             default: false
-          rtcautotrim_interval:
-            description: Interval in seconds for RTC trimming.
+          rtcautotrim_threshold:
+            description: Error of the RTC in seconds that triggers trimming.
             type: int
             default: 30
           rtcdevice:
@@ -325,12 +326,17 @@ argument_specs:
             type: str
             default: "/run/chrony-dhcp"
           conf_dir:
-            description: Directory for extra config files.
+            description: >-
+              Directory for extra config files. An empty string uses the directory of the distribution
+              (/etc/chrony/conf.d on Debian and Ubuntu, /etc/chrony.d on EL).
             type: str
-            default: "/etc/chrony/conf.d"
+            default: ""
           initstepslew:
-            description: Initial step slew configuration.
+            description: Initial step slew configuration. Deprecated by chrony in favor of chrony_makestep.
             type: dict
+            default:
+              threshold: 30
+              enable: false
             options:
               threshold:
                 description: Threshold for initial step correction (seconds).
@@ -339,4 +345,4 @@ argument_specs:
               enable:
                 description: Enable rapid synchronization at startup.
                 type: bool
-                default: true
+                default: false

@@ -34,7 +34,7 @@
       - __chrony_driftfile_path is defined
       - __chrony_keyfile_path is defined
       - __chrony_binary_path is defined
-      - __chrony_tzdata_legacy_package is defined
+      - __chrony_leapseclist_path is defined
       - __chrony_unit_writable_paths is defined
       - __chrony_minimum_versions is defined
     fail_msg: >-
@@ -180,15 +180,6 @@
 # 3. Security Settings
 # -----------------------------------------------------------------------------
 
-- name: Chrony | assert | Validate command key ID
-  ansible.builtin.assert:
-    that:
-      - chrony_command_key_id is defined
-      - chrony_command_key_id is integer
-      - chrony_command_key_id > 0
-    fail_msg: "Invalid command key ID '{{ chrony_command_key_id }}'. Must be a positive integer"
-    success_msg: "Command key ID is valid"
-
 - name: Chrony | assert | Validate default access policy choices
   ansible.builtin.assert:
     that:
@@ -258,10 +249,10 @@
   ansible.builtin.assert:
     that:
       - chrony_leapsectz is string
-      - chrony_leapsectz is regex('^[a-zA-Z0-9_/\-]+$')
+      - chrony_leapsectz is regex('^right/[a-zA-Z0-9_/+\-]+$')
     fail_msg: >-
       Invalid leap seconds timezone '{{ chrony_leapsectz }}'.
-      Must be a valid timezone identifier (e.g., 'right/UTC', 'UTC').
+      Must be a leap second aware timezone (e.g., 'right/UTC'). Other timezones contain no leap seconds.
       Set to an empty string to disable leapsectz.
     success_msg: "Leap seconds timezone is valid: {{ chrony_leapsectz }}"
   when: chrony_leapsectz | default('') | length > 0
@@ -350,6 +341,20 @@
     success_msg: "Remaining logrotate options are valid"
   when: chrony_configure_logrotate | default(false) | bool
 
+# logrotate skips a rotation when the target file name already exists
+- name: Chrony | assert | Validate hourly rotation file names
+  ansible.builtin.assert:
+    that:
+      - chrony_logrotate_options.dateformat | default('%H') is search('%[Hs]')
+    fail_msg: >-
+      chrony_logrotate_options.dateformat '{{ chrony_logrotate_options.dateformat | default('') }}' has no hour,
+      so only one rotation per day would work. Add '%H' (e.g. '.%Y-%m-%d-%H') or remove dateformat
+    success_msg: "Hourly rotation file names are unique"
+  when:
+    - chrony_configure_logrotate | default(false) | bool
+    - chrony_logrotate_options.frequency == 'hourly'
+    - chrony_logrotate_options.dateext | bool
+
 # -----------------------------------------------------------------------------
 # 7. Real Time Clock (RTC) Settings
 # -----------------------------------------------------------------------------
@@ -388,15 +393,15 @@
     success_msg: "rtcautotrim configuration is valid (rtcfile is enabled)"
   when: chrony_rtc_settings.rtcautotrim_enable | default(false) | bool
 
-- name: Chrony | assert | Validate rtcautotrim interval range
+- name: Chrony | assert | Validate rtcautotrim threshold range
   ansible.builtin.assert:
     that:
-      - chrony_rtc_settings.rtcautotrim_interval > 0
-      - chrony_rtc_settings.rtcautotrim_interval <= 86400
+      - chrony_rtc_settings.rtcautotrim_threshold > 0
+      - chrony_rtc_settings.rtcautotrim_threshold <= 86400
     fail_msg: >-
-      Invalid rtcautotrim interval '{{ chrony_rtc_settings.rtcautotrim_interval }}'.
+      Invalid rtcautotrim threshold '{{ chrony_rtc_settings.rtcautotrim_threshold }}'.
       Must be between 1 and 86400 seconds
-    success_msg: "rtcautotrim interval is valid: {{ chrony_rtc_settings.rtcautotrim_interval }} seconds"
+    success_msg: "rtcautotrim threshold is valid: {{ chrony_rtc_settings.rtcautotrim_threshold }} seconds"
   when: chrony_rtc_settings.rtcautotrim_enable | default(false) | bool
 
 - name: Chrony | assert | Validate remaining rtc settings
@@ -466,9 +471,9 @@
 - name: Chrony | assert | Validate client configuration directory is absolute path
   ansible.builtin.assert:
     that:
-      - chrony_client_settings.conf_dir is match('^/.+')
-    fail_msg: "Invalid client configuration directory '{{ chrony_client_settings.conf_dir }}'. Must be an absolute path"
-    success_msg: "Client configuration directory is valid: {{ chrony_client_settings.conf_dir }}"
+      - __chrony_confdir is match('^/.+')
+    fail_msg: "Invalid client configuration directory '{{ __chrony_confdir }}'. Must be an absolute path"
+    success_msg: "Client configuration directory is valid: {{ __chrony_confdir }}"
 
 - name: Chrony | assert | Validate remaining client settings
   ansible.builtin.assert:
