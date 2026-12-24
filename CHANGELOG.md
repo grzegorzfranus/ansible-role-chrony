@@ -5,6 +5,13 @@ All notable changes to this Chrony NTP role will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.2.1](https://github.com/grzegorzfranus/ansible-role-chrony/compare/v5.2.0...v5.2.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **security:** let chronyd use custom directories under AppArmor and SELinux ([#94](https://github.com/grzegorzfranus/ansible-role-chrony/issues/94)) ([#95](https://github.com/grzegorzfranus/ansible-role-chrony/issues/95)) ([8f279d0](https://github.com/grzegorzfranus/ansible-role-chrony/commit/8f279d0379f31f592413d17a3d58ac740f69d2ba))
+
 ## [5.2.0](https://github.com/grzegorzfranus/ansible-role-chrony/compare/v5.1.0...v5.2.0) (2026-12-24)
 
 
