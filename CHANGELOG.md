@@ -5,6 +5,13 @@ All notable changes to this Chrony NTP role will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.1.0](https://github.com/grzegorzfranus/ansible-role-chrony/compare/v5.0.0...v5.1.0) (2026-12-24)
+
+
+### Features
+
+* **sources:** add mixed sources, reference clocks and time server options ([#88](https://github.com/grzegorzfranus/ansible-role-chrony/issues/88)) ([#89](https://github.com/grzegorzfranus/ansible-role-chrony/issues/89)) ([6ac0c62](https://github.com/grzegorzfranus/ansible-role-chrony/commit/6ac0c622decbfb34c1ba950d7447452586ea86d5))
+
 ## [5.0.0](https://github.com/grzegorzfranus/ansible-role-chrony/compare/v4.0.0...v5.0.0) (2026-12-24)
 
 
