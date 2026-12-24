@@ -246,6 +246,17 @@
           - "'initstepslew' not in __verify_debug_config.stdout"
           - "'maxslewrate 1000.0' in __verify_debug_config.stdout_lines"
 
+    - name: Verify | Check if the key file exists
+      ansible.builtin.stat:
+        path: "{{ __chrony_keyfile_path }}"
+      register: __verify_keyfile
+
+    # Rocky Linux 10 has no key file, and chronyd reports a missing one on every start
+    - name: Verify | Assert that only an existing key file is configured
+      ansible.builtin.assert:
+        that:
+          - (('keyfile ' + __chrony_keyfile_path) in __verify_debug_config.stdout_lines) == __verify_keyfile.stat.exists
+
     - name: Verify | Assert that smoothtime is not set on a host that serves no time
       ansible.builtin.assert:
         that:

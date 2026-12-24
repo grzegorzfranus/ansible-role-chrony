@@ -178,6 +178,35 @@ chrony_auth_settings:
   enable: false
   selectmode: "require"
 
+# Symmetric keys for the authentication of time sources and clients. The role replaces the whole key file
+# of the distribution with this list (empty list leaves an existing key file alone)
+# SECURITY: keep the values in Ansible Vault. 'chronyc keygen 1 SHA256 256' generates a key
+# Valid values: list of dictionaries with keys id (int > 0), value (str, 'HEX:<digits>' or ASCII without spaces),
+#   type (MD5, SHA1, SHA256, SHA384, SHA512, AES128 or AES256, default SHA256)
+chrony_keys: []
+
+# Certificates of certification authorities trusted for NTS sources, in addition to the system ones
+# Valid values: list of absolute paths to PEM files or directories on the managed host
+chrony_nts_trusted_certs: []
+
+# Trust the certification authorities of the operating system for NTS sources
+# Valid values: true, false
+chrony_nts_system_certs: true
+
+# Certificate and private key that turn this host into an NTS server (both empty disable it)
+# NOTE: the files must exist and be readable by the service user, restart chronyd after their renewal
+# Valid values: absolute path string or empty string
+chrony_nts_server_cert: ""
+chrony_nts_server_key: ""
+
+# Number of helper processes that handle NTS key establishment on an NTS server
+# Valid values: integer greater than or equal to 0
+chrony_nts_processes: 1
+
+# Limit the rate of NTS key establishment on an NTS server (empty string disables the limit)
+# Valid values: options of the ntsratelimit directive (e.g. 'interval 3 burst 1') or empty string
+chrony_nts_ratelimit: ""
+
 # -----------------------------------------------------------------------------
 # 4. Leap Seconds Configuration
 # -----------------------------------------------------------------------------

@@ -18,7 +18,7 @@ This Ansible role installs and configures Chrony, a versatile implementation of 
 - 🛰️ **Any Time Source**: NTP servers, pools and peers in one list, NTS, and reference clocks (PPS, PHC, SOCK, SHM)
 - 🔄 **Automatic Updates**: Package upgrade capabilities with service management
 - 📝 **Safe Configuration Deployment**: Every configuration is backed up, validated with `chronyd -p` and rolled back when invalid
-- 🧪 **Container Testing**: Molecule scenarios (`default`, `logging`, `recovery`, `server`) validated across 6 distributions in CI
+- 🧪 **Container Testing**: Molecule scenarios (`default`, `logging`, `recovery`, `server`, `auth`) validated across 6 distributions in CI
 
 ## 🎯 Architecture
 
@@ -201,6 +201,12 @@ Version 5.0 contains breaking changes. Check these points before you upgrade:
 | `chrony_local_stratum_orphan` | Let several servers with a local reference agree on one of them. Since chrony 4.7 the local reference becomes active only after 5 minutes without another source | `false` |
 | `chrony_ratelimit` | Limit the response rate for NTP clients (options of the `ratelimit` directive, e.g. `"interval 1 burst 16"`). Empty disables the limit | `""` |
 | `chrony_auth_settings` | Authentication settings dictionary (`enable`, `selectmode`: `require`, `prefer`, `mix`, `ignore`). `require` needs a source with `nts` or `key <id>` and `initstepslew` disabled | *See defaults/main.yml* |
+| `chrony_keys` | List of symmetric keys: `id`, `value` (`HEX:<digits>` or ASCII without spaces), `type` (`MD5`, `SHA1`, `SHA256`, `SHA384`, `SHA512`, `AES128`, `AES256`, default `SHA256`). Replaces the whole key file, an empty list leaves an existing key file alone | `[]` |
+| `chrony_nts_trusted_certs` | PEM files or directories with certification authorities trusted for NTS sources, in addition to the system ones | `[]` |
+| `chrony_nts_system_certs` | Trust the certification authorities of the operating system for NTS sources | `true` |
+| `chrony_nts_server_cert`, `chrony_nts_server_key` | Paths to the certificate and the private key that turn this host into an NTS server | `""` |
+| `chrony_nts_processes` | Number of helper processes for NTS key establishment on an NTS server | `1` |
+| `chrony_nts_ratelimit` | Limit the rate of NTS key establishment (options of the `ntsratelimit` directive, e.g. `"interval 3 burst 1"`) | `""` |
 | `chrony_ntp_clients` | List of allowed NTP clients | `[]` |
 
 ### Leap Second Settings
@@ -311,7 +317,7 @@ sudo journalctl -u chrony -f
 - ✅ **File Permissions**: Configuration owned by `root` (`0644`), log directories owned by the service account (`_chrony` / `chrony`, `0750`)
 - ✅ **Service Isolation**: Runs with minimal required system privileges under dedicated service account
 - ✅ **Systemd Sandboxing & Dynamic Write Grants**: Automatically deploys a systemd drop-in (`50-chrony-paths.conf`) with `ReadWritePaths=` grants when user-configured write paths (such as `chrony_logdir_path`, log rotate archive path, or dump directories) fall outside the package unit's default granted paths (`/var/log/chrony`, `/var/lib/chrony`), ensuring chronyd operates correctly under `ProtectSystem=strict`.
-- ✅ **Authentication Support**: Source selection policy for NTS and symmetric keys (`chrony_auth_settings`)
+- ✅ **Authentication**: Symmetric keys (`chrony_keys`, never shown in the output), NTS client and server, and a source selection policy (`chrony_auth_settings`)
 - ✅ **Access Control**: Client subnet whitelist/blacklist capability (`chrony_ntp_clients`)
 - ✅ **Command Interface Binding**: Binds command socket strictly to loopback addresses (`127.0.0.1`, `::1`) by default
 
@@ -401,6 +407,12 @@ ansible-role-chrony/
 │   ├── main.yml             # Role metadata and Galaxy information
 │   └── argument_specs.yml   # Native argument specification validation
 ├── molecule/                # Molecule testing framework
+│   ├── auth/                # Symmetric keys and NTS with a server and two clients
+│   │   ├── converge.yml
+│   │   ├── molecule.yml
+│   │   ├── prepare.yml
+│   │   ├── vars/
+│   │   └── verify.yml
 │   ├── default/             # Default testing scenario (NTP client/server)
 │   │   ├── converge.yml
 │   │   ├── molecule.yml
@@ -438,6 +450,7 @@ ansible-role-chrony/
 │   ├── chrony/
 │   │   ├── ansible.sources.j2 # Time sources in the source directory
 │   │   ├── chrony.conf.j2   # Main chrony configuration template
+│   │   ├── chrony.keys.j2   # Symmetric keys
 │   │   └── sources.j2       # Time sources, included by both files above
 │   ├── logrotate/
 │   │   └── chrony.j2        # Logrotate configuration template
@@ -484,7 +497,7 @@ Runs on every pull request. A new push to the same pull request cancels the run 
    - **Lint** — `yamllint` and `ansible-lint` (`ansible-lint.yml`)
    - **Galaxy Metadata Validation** — verifies `meta/main.yml` schema and requirements (`ansible-meta-validate.yml`)
    - **Security Scanning** — TruffleHog secret detection and Trivy IaC scanning (`ansible-security.yml`)
-   - **Molecule Integration Tests** — run after lint, metadata and security pass: a playbook syntax check, then the `default`, `logging`, `recovery` and `server` scenarios on Ubuntu 26.04, Ubuntu 24.04, Debian 13, Debian 12, Rocky Linux 10 and Rocky Linux 9 (24 jobs, `ansible-molecule.yml`)
+   - **Molecule Integration Tests** — run after lint, metadata and security pass: a playbook syntax check, then the `default`, `logging`, `recovery`, `server` and `auth` scenarios on Ubuntu 26.04, Ubuntu 24.04, Debian 13, Debian 12, Rocky Linux 10 and Rocky Linux 9 (30 jobs, `ansible-molecule.yml`)
    - **SBOM** — a CycloneDX SBOM generated by Trivy and uploaded as a workflow artifact (`ansible-sbom.yml`)
 5. **Merge Check Gate** — single status check required by the repository ruleset; fails when any of the jobs above fails or is cancelled
 
@@ -566,6 +579,50 @@ chrony_ratelimit: "interval 1 burst 16"
 chrony_local_stratum_enable: true
 chrony_local_stratum: 10
 ```
+
+### Symmetric Keys
+
+Use the same key on the server and on its clients. Keep the value in Ansible Vault and generate it with `chronyc keygen 10 SHA256 256`.
+
+```yaml
+# On the server and on the clients
+chrony_keys:
+  - id: 10
+    type: "SHA256"
+    value: "{{ vault_chrony_key_10 }}"
+
+# On the clients
+chrony_sources:
+  - address: "ntp1.example.com"
+    options: "iburst"
+    key: 10
+chrony_auth_settings:
+  enable: true
+  selectmode: "require"
+```
+
+A changed key is applied with `chronyc rekey`, without a restart. Until the server and the client have the same key, the client does not accept the answers of this server.
+
+### NTS Server with a Private Certification Authority
+
+```yaml
+# On the server
+chrony_ntp_clients: ["allow 192.0.2.0/24"]
+chrony_nts_server_cert: "/etc/chrony/ntp1.example.com.crt"
+chrony_nts_server_key: "/etc/chrony/ntp1.example.com.key"
+
+# On the clients
+chrony_sources:
+  - address: "ntp1.example.com"
+    options: "iburst"
+    nts: true
+chrony_nts_trusted_certs: ["/etc/chrony/example-ca.crt"]
+```
+
+- The role does not create or copy certificates. The files must exist, otherwise the role stops before it changes the configuration.
+- The service user (`_chrony` on Debian and Ubuntu, `chrony` on EL) must be able to read the private key. To have this user before the first run, run the role with `chrony_role_action: "install"` first.
+- Restart chronyd after a renewal of the certificate.
+- Clients connect to TCP port 4460 for the key establishment and to UDP port 123 for the time.
 
 ### Enhanced Security Configuration
 

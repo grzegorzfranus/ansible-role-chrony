@@ -55,6 +55,22 @@ __chrony_authenticated_sources: >-
      if chrony_sources | length > 0
      else chrony_ntp_servers | select('search', __chrony_auth_option_regex) | list }}
 
+# IDs of the symmetric keys used by the configured time sources
+# Valid values: list of integers
+__chrony_used_key_ids: >-
+  {{ (((chrony_sources | selectattr('key', 'defined') | map(attribute='key') | map('string')
+        + (chrony_sources | map(attribute='options', default='') | join(' ') | regex_findall(__chrony_key_id_regex)))
+       if chrony_sources | length > 0
+       else (chrony_ntp_servers | join(' ') | regex_findall(__chrony_key_id_regex)))
+      | map('int') | unique | list) }}
+
+# Option that selects the symmetric key of a time source
+__chrony_key_id_regex: '\bkey\s+([0-9]+)'
+
+# Hash functions and ciphers accepted in the key file
+# Valid values: list of strings
+__chrony_supported_key_types: ["MD5", "SHA1", "SHA256", "SHA384", "SHA512", "AES128", "AES256"]
+
 # Options that authenticate a time source
 __chrony_auth_option_regex: '\s(nts|key\s+[0-9]+)(\s|$)'
 

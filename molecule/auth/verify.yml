@@ -1,0 +1,103 @@
+---
+- name: molecule | Verify authentication of the clients
+  hosts: key_clients:nts_clients
+
+  tasks:
+    # CSV fields: name, mode, key ID, key type
+    - name: Verify | Read authentication of the time source
+      ansible.builtin.command:
+        cmd: "chronyc -c -N authdata"
+      register: __verify_auth
+      changed_when: false
+
+    - name: Verify | Read the selected time source
+      ansible.builtin.command:
+        cmd: "chronyc -c -n sources"
+      register: __verify_sources
+      changed_when: false
+
+    - name: Verify | Assert that the client is synchronized to an authenticated source
+      ansible.builtin.assert:
+        that:
+          - __verify_auth.stdout is search(',NTS,' if inventory_hostname in groups['nts_clients'] else ',SK,10,')
+          - __verify_sources.stdout is match('^\\^,\\*,')
+
+- name: molecule | Verify key file
+  hosts: auth_servers:key_clients
+
+  tasks:
+    - name: Verify | Load OS specific variables
+      ansible.builtin.include_vars:
+        file: "../../vars/{{ ansible_facts['os_family'] | lower }}.yml"
+
+    - name: Verify | Read key file permissions
+      ansible.builtin.stat:
+        path: "{{ __chrony_keyfile_path }}"
+      register: __verify_keyfile
+
+    - name: Verify | Assert that only root and the service can read the keys
+      ansible.builtin.assert:
+        that:
+          - __verify_keyfile.stat.mode == '0640'
+          - __verify_keyfile.stat.pw_name == 'root'
+          - __verify_keyfile.stat.gr_name == __chrony_log_directory_user
+
+    - name: Verify | Read chronyd process before the change of the key
+      ansible.builtin.command:
+        cmd: "systemctl show {{ __chrony_service_name }} --property=MainPID"
+      register: __verify_process_before
+      changed_when: false
+
+- name: molecule | Change the key on the server
+  hosts: auth_servers
+  vars_files: ["vars/server.yml"]
+
+  tasks:
+    - name: Verify | Execute chrony role with a new key
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../.."
+      vars:
+        chrony_keys: [{id: 10, value: "molecule-test-key-two"}]
+
+- name: molecule | Change the key on the client
+  hosts: key_clients
+  vars_files: ["vars/key_client.yml"]
+
+  tasks:
+    - name: Verify | Execute chrony role with a new key
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../.."
+      vars:
+        chrony_keys: [{id: 10, value: "molecule-test-key-two"}]
+
+- name: molecule | Verify the changed key
+  hosts: auth_servers:key_clients
+
+  tasks:
+    # Longer than two polls, so the last two answers below were authenticated with the new key
+    - name: Verify | Wait for new answers of the server
+      ansible.builtin.pause:
+        seconds: 25
+
+    - name: Verify | Read chronyd process after the change of the key
+      ansible.builtin.command:
+        cmd: "systemctl show {{ __chrony_service_name }} --property=MainPID"
+      register: __verify_process_after
+      changed_when: false
+
+    # CSV fields: mode, state, address, stratum, poll, reach. 'reach' is an octal number with one bit
+    # per request, the lowest bit is the last one. Answers with a wrong key leave their bit empty
+    - name: Verify | Read the time source of the client
+      ansible.builtin.command:
+        cmd: "chronyc -c -n sources"
+      register: __verify_rekeyed
+      changed_when: false
+      when: inventory_hostname in groups['key_clients']
+
+    - name: Verify | Assert that the new key works without a restart
+      ansible.builtin.assert:
+        that:
+          - __verify_process_after.stdout == __verify_process_before.stdout
+          - >-
+            inventory_hostname not in groups['key_clients']
+            or __verify_rekeyed.stdout.split(',')[5][-1] in ['3', '7']

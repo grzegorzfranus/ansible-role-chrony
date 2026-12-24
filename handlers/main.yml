@@ -27,6 +27,17 @@
     - chrony_service_enabled | bool
     - not ansible_check_mode
 
+# Justification: Use command module as there is no native Ansible module to reload the keys of chronyd.
+- name: Chrony | handlers | Reload symmetric keys
+  become: true
+  ansible.builtin.command:
+    cmd: "chronyc rekey"
+  changed_when: true
+  listen: "reload chrony keys"
+  when:
+    - chrony_service_enabled | bool
+    - not ansible_check_mode
+
 - name: Chrony | handlers | Restart logrotate timer
   become: true
   ansible.builtin.systemd:

@@ -238,6 +238,62 @@ argument_specs:
               - prefer
               - mix
               - ignore
+      chrony_keys:
+        description: >-
+          Symmetric keys for the authentication of time sources and clients. The role replaces the whole key
+          file with this list. An empty list leaves an existing key file alone.
+        type: list
+        elements: dict
+        default: []
+        options:
+          id:
+            description: ID of the key.
+            type: int
+            required: true
+          type:
+            description: Hash function or cipher of the key.
+            type: str
+            default: "SHA256"
+            choices:
+              - MD5
+              - SHA1
+              - SHA256
+              - SHA384
+              - SHA512
+              - AES128
+              - AES256
+          value:
+            description: The key as 'HEX:<digits>' or ASCII without spaces.
+            type: str
+            required: true
+            no_log: true
+      chrony_nts_trusted_certs:
+        description: PEM files or directories with certification authorities trusted for NTS sources.
+        type: list
+        elements: str
+        default: []
+      chrony_nts_system_certs:
+        description: Trust the certification authorities of the operating system for NTS sources.
+        type: bool
+        default: true
+      chrony_nts_server_cert:
+        description: Certificate of the NTS server. Requires chrony_nts_server_key.
+        type: str
+        default: ""
+      chrony_nts_server_key:
+        description: Path to the private key of the NTS server. Requires chrony_nts_server_cert.
+        type: str
+        default: ""
+      chrony_nts_processes:
+        description: Number of helper processes for NTS key establishment on an NTS server.
+        type: int
+        default: 1
+      chrony_nts_ratelimit:
+        description: >-
+          Options of the ntsratelimit directive (e.g. 'interval 3 burst 1').
+          An empty string disables the limit.
+        type: str
+        default: ""
       chrony_leapsectz:
         description: >-
           Leap second aware timezone ('right/<timezone>') used as the source of leap seconds.

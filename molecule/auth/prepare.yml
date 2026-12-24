@@ -1,0 +1,63 @@
+---
+- name: molecule | Prepare
+  ansible.builtin.import_playbook: ../default/prepare.yml
+
+- name: molecule | Prepare certificate of the NTS server
+  hosts: auth_servers
+  gather_facts: true
+
+  tasks:
+    # The service user has to exist before it can own the private key
+    - name: Prepare | Install chrony
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../.."
+      vars:
+        chrony_role_action: "install"
+
+    - name: Prepare | Install openssl
+      ansible.builtin.package:
+        name: "openssl"
+        state: present
+
+    - name: Prepare | Create certificate directory
+      ansible.builtin.file:
+        path: "/etc/chrony"
+        state: directory
+        mode: "0755"
+
+    - name: Prepare | Create a self-signed certificate
+      ansible.builtin.command:
+        cmd: >-
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30
+          -subj /CN={{ inventory_hostname }} -addext subjectAltName=DNS:{{ inventory_hostname }}
+          -keyout /etc/chrony/molecule.key -out /etc/chrony/molecule.crt
+        creates: "/etc/chrony/molecule.crt"
+
+    - name: Prepare | Let only the service user read the private key
+      ansible.builtin.file:
+        path: "/etc/chrony/molecule.key"
+        owner: root
+        group: "{{ __chrony_log_directory_user }}"
+        mode: "0640"
+
+    - name: Prepare | Read the certificate
+      ansible.builtin.slurp:
+        src: "/etc/chrony/molecule.crt"
+      register: __prepare_certificate
+
+- name: molecule | Prepare trusted certificate of the NTS client
+  hosts: nts_clients
+  gather_facts: false
+
+  tasks:
+    - name: Prepare | Create certificate directory
+      ansible.builtin.file:
+        path: "/etc/chrony"
+        state: directory
+        mode: "0755"
+
+    - name: Prepare | Copy the certificate of the server
+      ansible.builtin.copy:
+        dest: "/etc/chrony/molecule.crt"
+        content: "{{ hostvars[groups['auth_servers'][0]].__prepare_certificate.content | b64decode }}"
+        mode: "0644"
