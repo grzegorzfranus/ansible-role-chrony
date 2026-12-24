@@ -26,6 +26,73 @@
     group: root
   when: chrony_sourcedir_enable | bool
 
+- name: Chrony | configure | Deploy symmetric keys
+  become: true
+  ansible.builtin.template:
+    src: "chrony/chrony.keys.j2"
+    dest: "{{ __chrony_keyfile_path }}"
+    mode: "0640"
+    owner: root
+    group: "{{ __chrony_log_directory_user }}"
+  no_log: true
+  when: chrony_keys | length > 0
+  notify: reload chrony keys
+
+- name: Chrony | configure | Check if the key file exists
+  become: true
+  ansible.builtin.stat:
+    path: "{{ __chrony_keyfile_path }}"
+  register: __chrony_keyfile_check
+
+# Justification: Use command module because only the IDs may leave the host, never the keys.
+- name: Chrony | configure | Read IDs of the keys in an existing key file
+  become: true
+  ansible.builtin.command:
+    argv:
+      - "awk"
+      - "$1 ~ /^[0-9]+$/ { print $1 }"
+      - "{{ __chrony_keyfile_path }}"
+  register: __chrony_existing_key_ids
+  changed_when: false
+  check_mode: false
+  when:
+    - __chrony_used_key_ids | length > 0
+    - chrony_keys | length == 0
+    - __chrony_keyfile_check.stat.exists
+
+# chronyd starts without a missing key, but it never uses the source
+- name: Chrony | configure | Validate that the used keys exist
+  vars:
+    __chrony_missing_key_ids: >-
+      {{ __chrony_used_key_ids | difference(__chrony_existing_key_ids.stdout_lines | default([]) | map('int')) }}
+  ansible.builtin.assert:
+    that:
+      - __chrony_missing_key_ids | length == 0
+    fail_msg: >-
+      The time sources use the key IDs {{ __chrony_missing_key_ids | join(', ') }}, which are not in
+      {{ __chrony_keyfile_path }}. Add them to chrony_keys or to this file
+    success_msg: "All used keys exist"
+  when: chrony_keys | length == 0
+
+- name: Chrony | configure | Check NTS certificates and keys
+  become: true
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ (chrony_nts_trusted_certs + [chrony_nts_server_cert, chrony_nts_server_key]) | select | list }}"
+  register: __chrony_nts_files
+  when: not ansible_check_mode
+
+- name: Chrony | configure | Validate that NTS certificates and keys exist
+  vars:
+    __chrony_missing_nts_files: >-
+      {{ __chrony_nts_files.results | default([]) | rejectattr('stat.exists') | map(attribute='item') | list }}
+  ansible.builtin.assert:
+    that:
+      - __chrony_missing_nts_files | length == 0
+    fail_msg: "NTS files are missing on the host: {{ __chrony_missing_nts_files | join(', ') }}"
+    success_msg: "All NTS files exist"
+  when: not ansible_check_mode
+
 - name: Chrony | configure | Ensure log directory exists
   become: true
   ansible.builtin.file:

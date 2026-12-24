@@ -315,6 +315,46 @@
     - chrony_auth_settings.enable | bool
     - chrony_auth_settings.selectmode == 'require'
 
+# No loop and no key values in the messages, because the output would reveal the keys
+- name: Chrony | assert | Validate symmetric keys
+  ansible.builtin.assert:
+    that:
+      - chrony_keys | selectattr('id', 'defined') | selectattr('id', 'integer') | list | length == chrony_keys | length
+      - chrony_keys | map(attribute='id') | select('gt', 0) | unique | list | length == chrony_keys | length
+      - chrony_keys | map(attribute='type', default='SHA256') | difference(__chrony_supported_key_types) | length == 0
+      - chrony_keys | map(attribute='value', default='') | reject('match', '^(HEX:([0-9A-Fa-f]{2})+|(?!HEX:)\\S+)$') | list | length == 0
+    fail_msg: >-
+      Invalid chrony_keys. Every key needs a unique positive integer 'id', a 'value' ('HEX:' with an even number
+      of digits, or ASCII without spaces) and one of the types {{ __chrony_supported_key_types | join(', ') }}
+    success_msg: "Symmetric keys are valid"
+    quiet: true
+  when: chrony_keys | length > 0
+
+- name: Chrony | assert | Validate that chrony_keys contains the used keys
+  vars:
+    __chrony_unknown_key_ids: "{{ __chrony_used_key_ids | difference(chrony_keys | map(attribute='id')) }}"
+  ansible.builtin.assert:
+    that:
+      - __chrony_unknown_key_ids | length == 0
+    fail_msg: "The time sources use the key IDs {{ __chrony_unknown_key_ids | join(', ') }}, which are not in chrony_keys"
+    success_msg: "chrony_keys contains all used keys"
+  when: chrony_keys | length > 0
+
+- name: Chrony | assert | Validate NTS settings
+  ansible.builtin.assert:
+    that:
+      - chrony_nts_system_certs is boolean
+      - chrony_nts_processes is integer
+      - chrony_nts_processes >= 0
+      - (chrony_nts_server_cert | length > 0) == (chrony_nts_server_key | length > 0)
+      - >-
+        (chrony_nts_trusted_certs + [chrony_nts_server_cert, chrony_nts_server_key]) | select
+        | reject('match', '^/') | list | length == 0
+    fail_msg: >-
+      Invalid NTS settings. chrony_nts_server_cert and chrony_nts_server_key have to be set together,
+      all paths must be absolute, and chrony_nts_processes must be 0 or more
+    success_msg: "NTS settings are valid"
+
 # -----------------------------------------------------------------------------
 # 4. Leap Seconds Configuration
 # -----------------------------------------------------------------------------

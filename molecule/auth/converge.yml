@@ -1,0 +1,28 @@
+---
+- name: molecule | Converge time server
+  hosts: auth_servers
+  vars_files: ["vars/server.yml"]
+
+  tasks:
+    - name: Converge | Execute chrony role
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../.."
+
+# Both clients wait for the synchronization, because chrony_run_test is enabled
+- name: molecule | Converge client with a symmetric key
+  hosts: key_clients
+  vars_files: ["vars/key_client.yml"]
+
+  tasks:
+    - name: Converge | Execute chrony role
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../.."
+
+- name: molecule | Converge client with NTS
+  hosts: nts_clients
+  vars_files: ["vars/nts_client.yml"]
+
+  tasks:
+    - name: Converge | Execute chrony role
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir }}/../.."

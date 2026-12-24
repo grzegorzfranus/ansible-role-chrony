@@ -1,0 +1,13 @@
+---
+# Isolated time server that authenticates its answers with a symmetric key and with NTS
+chrony_ntp_servers: []
+chrony_local_stratum_enable: true
+chrony_local_stratum: 8
+chrony_ntp_clients: ["allow 0.0.0.0/0"]
+chrony_keys:
+  - id: 10
+    value: "molecule-test-key-one"
+chrony_nts_server_cert: "/etc/chrony/molecule.crt"
+chrony_nts_server_key: "/etc/chrony/molecule.key"
+chrony_nts_processes: 2
+chrony_nts_ratelimit: "interval 1 burst 16"

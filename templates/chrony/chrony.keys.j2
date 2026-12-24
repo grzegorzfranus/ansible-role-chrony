@@ -1,0 +1,5 @@
+#jinja2: trim_blocks: True, lstrip_blocks: True
+{{ ansible_managed | comment }}
+{% for key in chrony_keys %}
+{{ key.id }} {{ key.type | default('SHA256') }} {{ key.value }}
+{% endfor %}

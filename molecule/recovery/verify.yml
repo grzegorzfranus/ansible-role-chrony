@@ -99,6 +99,28 @@
           message: "a peer cannot use 'nts'"
           vars:
             sources: [{address: "192.0.2.1", type: "peer", nts: true}]
+        - name: "a key that is not in the key file"
+          message: "use the key IDs 99, which are not in {{ __chrony_keyfile_path }}"
+          vars:
+            sources: [{address: "192.0.2.1", key: 99}]
+        - name: "a key that is not in chrony_keys"
+          message: "use the key IDs 98, which are not in chrony_keys"
+          vars:
+            servers: ["192.0.2.1 iburst key 98"]
+            symkeys: [{id: 1, value: "molecule-test-key"}]
+        - name: "two keys with the same ID"
+          message: "Invalid chrony_keys"
+          vars:
+            symkeys: [{id: 1, value: "molecule-test-key"}, {id: 1, value: "molecule-test-key-2"}]
+        - name: "an NTS server without a private key"
+          message: "have to be set together"
+          vars:
+            cert: "/etc/chrony/molecule.crt"
+        - name: "an NTS server with missing files"
+          message: "NTS files are missing on the host"
+          vars:
+            cert: "/etc/chrony/missing.crt"
+            certkey: "/etc/chrony/missing.key"
         - name: "a reference clock without a device path"
           message: "Invalid reference clock"
           vars:

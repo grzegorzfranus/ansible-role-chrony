@@ -1,0 +1,10 @@
+---
+# 'require' accepts only authenticated sources, so a synchronized client proves the authentication
+chrony_auth_settings: {enable: true, selectmode: "require"}
+chrony_sources:
+  - address: "{{ groups['auth_servers'][0] }}"
+    options: "iburst minpoll 2 maxpoll 3"
+    nts: true
+chrony_nts_trusted_certs: ["/etc/chrony/molecule.crt"]
+chrony_nts_system_certs: false
+chrony_run_test: true

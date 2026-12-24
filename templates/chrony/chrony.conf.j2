@@ -34,11 +34,29 @@ maxupdateskew {{ chrony_maxupdateskew }}
 maxdistance {{ chrony_maxdistance }}
 
 # Security and Access Control
+{% if chrony_keys | length > 0 or __chrony_keyfile_check.stat.exists | default(true) %}
 # Authentication key file location
 keyfile {{ __chrony_keyfile_path }}
+{% endif %}
 
 # NTS security configuration (for NTS cookies/keys)
 ntsdumpdir {{ chrony_ntsdumpdir }}
+{% for path in chrony_nts_trusted_certs %}
+ntstrustedcerts {{ path }}
+{% endfor %}
+{% if not chrony_nts_system_certs | bool %}
+nosystemcert
+{% endif %}
+{% if chrony_nts_server_cert | length > 0 %}
+
+# NTS server
+ntsservercert {{ chrony_nts_server_cert }}
+ntsserverkey {{ chrony_nts_server_key }}
+ntsprocesses {{ chrony_nts_processes }}
+{% if chrony_nts_ratelimit | length > 0 %}
+ntsratelimit {{ chrony_nts_ratelimit }}
+{% endif %}
+{% endif %}
 
 # Restrict command binding to loopback interfaces
 {% if chrony_bind_cmd_address_enable | default(true) | bool %}
